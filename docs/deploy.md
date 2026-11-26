@@ -71,7 +71,7 @@ npx supabase link --project-ref <ref>        # hỏi Database password
 npx supabase db push                          # liệt kê migration sẽ chạy, xác nhận Y
 ```
 
-Giai đoạn 1 có **4 migration**: `20261125000000_init`, `20261126000000_positions_unique`, `20261126010000_apply_position_batch`, `20261126020000_apply_position_batch_hardening`. GĐ3 thêm **1 migration** `20261126030000_web_push` (chạy lại `db push` sau khi merge). Migration chỉ đi tiến; sao lưu trước khi push (mục 9).
+Giai đoạn 1 có **4 migration**: `20261125000000_init`, `20261126000000_positions_unique`, `20261126010000_apply_position_batch`, `20261126020000_apply_position_batch_hardening`. GĐ3 thêm **1 migration** `20261126030000_web_push` (chạy lại `db push` sau khi merge). Cuối cùng là `20261126040000_api_role_grants`: project Supabase mới không còn tự cấp quyền SELECT/INSERT/UPDATE/DELETE cho `service_role`/`authenticated`, thiếu migration này API server sẽ lỗi `permission denied for table trips`. Migration chỉ đi tiến; sao lưu trước khi push (mục 9).
 
 - [ ] `db push` thành công; trong Table Editor thấy các bảng `trips`, `stops`, `positions`, `trip_progress`
 
