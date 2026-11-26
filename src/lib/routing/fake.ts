@@ -1,6 +1,6 @@
 import { haversineM } from '@/lib/geo';
 import type { LatLng, LngLat } from '@/lib/types';
-import type { RoadClass, RouteResult, RoutingProvider } from './types';
+import type { Maneuver, RoadClass, RouteResult, RoutingProvider } from './types';
 
 const STEPS_PER_LEG = 10;
 const SPEED_MPS = 60 / 3.6;
@@ -26,6 +26,14 @@ export class FakeRoutingProvider implements RoutingProvider {
       .slice(1)
       .map((c, i) => haversineM({ lat: geometry[i][1], lng: geometry[i][0] }, { lat: c[1], lng: c[0] }));
     const segDurationS = segDistanceM.map((d) => d / SPEED_MPS);
+    // Chỉ dẫn giả để E2E và chế độ mô phỏng có thẻ rẽ: một chỗ rẽ phải ở giữa mỗi chặng.
+    const maneuvers: Maneuver[] = [{ at: 0, type: 'depart', name: 'Đường giả 1' }];
+    legEndIndex.forEach((end, i) => {
+      const name = `Đường giả ${i + 1}`;
+      maneuvers.push({ at: end - STEPS_PER_LEG / 2, type: 'turn', modifier: 'right', name });
+      const final = i === legEndIndex.length - 1;
+      maneuvers.push({ at: end, type: final ? 'arrive_final' : 'arrive_stop', name, stopSeq: i + 1 });
+    });
     return {
       geometry,
       segDistanceM,
@@ -35,6 +43,7 @@ export class FakeRoutingProvider implements RoutingProvider {
       legEndIndex,
       totalDistanceM: segDistanceM.reduce((x, y) => x + y, 0),
       totalDurationS: segDurationS.reduce((x, y) => x + y, 0),
+      maneuvers,
     };
   }
 }
