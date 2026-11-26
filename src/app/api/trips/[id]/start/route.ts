@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { guardOwnedTrip } from '@/lib/auth/trip-guard';
 import { toProgressRow } from '@/lib/db/mappers';
 import { markTripStarted } from '@/lib/db/trips';
@@ -15,6 +16,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const started = await markTripStarted(id, now, toProgressRow(id, initialProgress(), now));
   if (!started) return errorJson(409, 'Chuyến đã bắt đầu hoặc đã kết thúc.');
 
-  await publishSnapshot({ ...g.trip, status: 'active', started_at: now });
+  const snapshotTrip = { ...g.trip, status: 'active' as const, started_at: now };
+  after(() => publishSnapshot(snapshotTrip));
   return json({ ok: true, startedAt: now });
 }

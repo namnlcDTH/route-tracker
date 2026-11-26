@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { guardOwnedTrip } from '@/lib/auth/trip-guard';
 import { markTripFinished } from '@/lib/db/trips';
 import { errorJson, json } from '@/lib/http';
@@ -14,7 +15,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const finished = await markTripFinished(id, now);
   if (!finished) return errorJson(409, 'Chuyến chưa bắt đầu.');
 
-  const finishedAt = g.trip.finished_at ?? now;
-  await publishSnapshot({ ...g.trip, status: 'finished', finished_at: finishedAt });
+  const finishedAt = new Date(g.trip.finished_at ?? now).toISOString();
+  const snapshotTrip = { ...g.trip, status: 'finished' as const, finished_at: finishedAt };
+  after(() => publishSnapshot(snapshotTrip));
   return json({ ok: true, finishedAt });
 }

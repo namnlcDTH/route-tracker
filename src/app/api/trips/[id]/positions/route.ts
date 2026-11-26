@@ -1,7 +1,8 @@
+import { after } from 'next/server';
 import type { PositionsResponse } from '@/lib/api-types';
 import { guardOwnedTrip } from '@/lib/auth/trip-guard';
 import { toPositionRows, toProgressRow, toProgressState, toStopState } from '@/lib/db/mappers';
-import { getProgress, getStops, saveBatch } from '@/lib/db/trips';
+import { applyPositionBatch, getOwnedTrip, getProgress, getStops } from '@/lib/db/trips';
 import { errorJson, invalid, json, readJson } from '@/lib/http';
 import { processBatch } from '@/lib/progress/process-batch';
 import { makeRouteContext } from '@/lib/progress/route-context';
@@ -27,7 +28,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     progressRow ? toProgressState(progressRow) : initialProgress(),
     body.data.positions,
     // Bỏ điểm có giờ GPS ở tương lai (đồng hồ điện thoại sai) để không đóng băng lastFixAt
-    { maxRecordedAt: new Date(Date.now() + 2 * 60_000).toISOString() },
+    {
+      maxRecordedAt: new Date(Date.now() + 2 * 60_000).toISOString(),
+      // Bỏ điểm trước lúc bắt đầu chuyến (điểm cũ trong hàng đợi của lần chạy trước)
+      minRecordedAt: g.trip.started_at ?? undefined,
+    },
   );
 
   if (result.accepted.length > 0) {
@@ -37,12 +42,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       arrived_at: result.stops[r.seq].arrivedAt,
       departed_at: result.stops[r.seq].departedAt,
     }));
-    await saveBatch(
+    const applied = await applyPositionBatch(
+      id,
       toPositionRows(id, result.accepted),
       newProgress,
       newStops.filter((s) => result.changedStopSeqs.includes(s.seq)),
     );
-    await broadcastSnapshot(g.trip.share_token, buildViewerSnapshot(g.trip, newStops, newProgress));
+    if (!applied) {
+      // Chuyến vừa kết thúc, hoặc lô đã cũ so với tiến độ đã lưu: không phát snapshot.
+      const fresh = await getOwnedTrip(g.trip.owner_id, id);
+      if (!fresh || fresh.status !== 'active') return errorJson(409, 'Chuyến không ở trạng thái đang chạy.');
+    } else {
+      const snapshot = buildViewerSnapshot(g.trip, newStops, newProgress);
+      after(() => broadcastSnapshot(g.trip.share_token, snapshot));
+    }
   }
 
   const next = result.state.nextStopSeq;
@@ -50,7 +63,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     accepted: result.accepted.length,
     progress: result.state,
     nextStop:
-      next === null
+      next === null || next >= stopRows.length
         ? null
         : {
             seq: next,

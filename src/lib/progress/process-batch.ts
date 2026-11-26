@@ -15,9 +15,10 @@ export function processBatch(
   stopsIn: StopState[],
   stateIn: ProgressState,
   points: PositionInput[],
-  opts: { maxRecordedAt?: string } = {},
+  opts: { maxRecordedAt?: string; minRecordedAt?: string } = {},
 ): BatchResult {
   const maxT = opts.maxRecordedAt !== undefined ? Date.parse(opts.maxRecordedAt) : Number.POSITIVE_INFINITY;
+  const minT = opts.minRecordedAt !== undefined ? Date.parse(opts.minRecordedAt) : Number.NEGATIVE_INFINITY;
   const stops = stopsIn.map((s) => ({ ...s }));
   let state: ProgressState = { ...stateIn };
   const accepted: AcceptedPosition[] = [];
@@ -28,7 +29,7 @@ export function processBatch(
 
   for (const p of sorted) {
     const t = Date.parse(p.recordedAt);
-    if (t > maxT) continue;
+    if (t > maxT || t < minT) continue;
     if (state.lastFixAt && t <= Date.parse(state.lastFixAt)) continue;
     // 1. Lọc
     if (p.accuracyM !== null && p.accuracyM > T.maxAccuracyM) continue;

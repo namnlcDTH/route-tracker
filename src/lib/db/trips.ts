@@ -103,18 +103,22 @@ export async function setShareToken(tripId: string, token: string): Promise<void
   must(await db().from('trips').update({ share_token: token }).eq('id', tripId));
 }
 
-export async function saveBatch(
+/**
+ * Ghi một lô GPS nguyên tử (khoá dòng trips). Trả false nếu chuyến không còn active
+ * hoặc lô cũ hơn tiến độ đã lưu (không ghi gì).
+ */
+export async function applyPositionBatch(
+  tripId: string,
   positions: PositionRow[],
   progress: ProgressRow,
   changedStops: Pick<StopRow, 'id' | 'arrived_at' | 'departed_at'>[],
-): Promise<void> {
-  if (positions.length) {
-    must(
-      await db().from('positions').upsert(positions, { onConflict: 'trip_id,recorded_at', ignoreDuplicates: true }),
-    );
-  }
-  must(await db().from('trip_progress').upsert(progress));
-  for (const s of changedStops) {
-    must(await db().from('stops').update({ arrived_at: s.arrived_at, departed_at: s.departed_at }).eq('id', s.id));
-  }
+): Promise<boolean> {
+  const { data, error } = await db().rpc('apply_position_batch', {
+    p_trip: tripId,
+    p_positions: positions,
+    p_progress: progress,
+    p_stops: changedStops.map((s) => ({ id: s.id, arrived_at: s.arrived_at, departed_at: s.departed_at })),
+  });
+  if (error) throw new Error(error.message);
+  return data === true;
 }

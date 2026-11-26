@@ -259,3 +259,13 @@ describe('processBatch – điểm có giờ ở tương lai', () => {
     expect(r.state.lastFixAt).toBe(at(50));
   });
 });
+
+describe('processBatch – điểm trước khi chuyến bắt đầu', () => {
+  it('bỏ điểm trước minRecordedAt', () => {
+    const r = processBatch(ctx, makeStops(), initialProgress(), [pt(106.01, 10), pt(106.02, 50)], {
+      minRecordedAt: at(30),
+    });
+    expect(r.accepted).toHaveLength(1);
+    expect(r.state.lastFixAt).toBe(at(50));
+  });
+});
