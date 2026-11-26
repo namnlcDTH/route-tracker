@@ -27,6 +27,7 @@ export function decodeGeocodeEntry(entry: string): LatLng | null {
       result += (b & 0x7f) * 2 ** shift;
       if ((b & 0x80) === 0) return result;
       shift += 7;
+      if (shift > 63) throw new Error('varint too long');
     }
     throw new Error('truncated varint');
   };
@@ -55,7 +56,7 @@ export function decodeGeocodeEntry(entry: string): LatLng | null {
   } catch {
     return null;
   }
-  if (i > bytes.length) return null;
+  if (!(i <= bytes.length)) return null;
   if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   return { lat, lng };
 }
