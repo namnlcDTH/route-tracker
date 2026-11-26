@@ -28,6 +28,24 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
   return { status: 'sent', message: 'Nếu email được phép, link đăng nhập đã được gửi. Hãy kiểm tra hộp thư.' };
 }
 
+/** Bắt đầu đăng nhập Google (OAuth PKCE): verifier lưu vào cookie, rồi chuyển sang trang Google. */
+export async function signInWithGoogle() {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${publicEnv.appUrl}/auth/callback`,
+      // Luôn cho chọn tài khoản, tránh tự vào bằng tài khoản Google không phải chủ chuyến.
+      queryParams: { prompt: 'select_account' },
+    },
+  });
+  if (error || !data.url) {
+    console.error('signInWithOAuth', error?.message);
+    redirect('/login?error=google');
+  }
+  redirect(data.url);
+}
+
 export async function signOut() {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();

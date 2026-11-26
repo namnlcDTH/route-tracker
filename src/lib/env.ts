@@ -3,6 +3,8 @@ export const publicEnv = {
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
+  /** Hiện nút "Đăng nhập bằng Google" (cần bật provider Google trên Supabase trước). */
+  googleAuth: process.env.NEXT_PUBLIC_AUTH_GOOGLE === '1',
 };
 
 if (typeof window === 'undefined' && process.env.NODE_ENV === 'production' && !process.env.NEXT_PUBLIC_APP_URL) {

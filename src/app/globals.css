@@ -1017,3 +1017,32 @@ label:has(> input[type="range"]) { cursor: pointer; }
   .maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
   input[type="range"] { min-height: 44px; }
 }
+
+
+/* ───────────── Đăng nhập Google ─────────────
+   Nút theo hướng dẫn nhận diện của Google: nền trắng, logo "G" nhiều màu, chữ tối. */
+.btn-google {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 12px;
+  border: 1px solid #dadce0;
+  background: #ffffff;
+  color: #1f1f1f;
+  font: 500 16px/1 var(--font-drive-body), system-ui, sans-serif;
+  transition: background 200ms ease, box-shadow 200ms ease;
+}
+.btn-google:hover:not(:disabled) { background: #f4f6f8; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+.or-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--drv-muted);
+  font-size: 13px;
+}
+.or-divider::before,
+.or-divider::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }

@@ -106,6 +106,21 @@ Lý do: mở link này chỉ hiển thị trang "Xác nhận đăng nhập"; tok
 
 Sau khi bật SMTP, vào mục Rate Limits của Authentication để nâng "emails sent per hour" lên mức hợp lý (mặc định rất thấp), vì giới hạn local trong `config.jsonc` chỉ là 2 email/giờ.
 
+#### Đăng nhập bằng Google (tuỳ chọn)
+
+Nút "Đăng nhập bằng Google" chỉ hiện khi đặt `NEXT_PUBLIC_AUTH_GOOGLE=1`. Đăng nhập Google **không mở đăng ký tự do**: vẫn phải giữ "Allow new users to sign up" ở trạng thái tắt. Supabase tự gắn tài khoản Google vào user owner có **cùng địa chỉ Gmail**, nên user owner (mục 2.6) phải được tạo bằng chính Gmail đó, và Gmail đó phải có trong `OWNER_EMAILS`. Gmail không có tài khoản sẽ bị Supabase từ chối ("Signups not allowed"). Gmail có tài khoản nhưng không thuộc `OWNER_EMAILS` sẽ bị đăng xuất ngay. Cả hai trường hợp đều được đưa về `/login?error=not-owner`.
+
+1. **Google Cloud Console** → APIs & Services:
+   - **OAuth consent screen:** User type External, điền tên ứng dụng và email hỗ trợ. Chỉ cần scope `openid`, `email`, `profile`. Khi còn ở chế độ *Testing*, thêm Gmail owner vào **Test users**.
+   - **Credentials → Create credentials → OAuth client ID**, loại **Web application**:
+     - Authorized JavaScript origins: `https://<domain-production>`
+     - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback` (lấy chính xác từ Supabase → Authentication → Sign In / Providers → Google → *Callback URL*)
+2. **Supabase** → Authentication → Sign In / Providers → **Google**: bật, dán *Client ID* và *Client Secret*, rồi Save.
+3. **Supabase** → URL Configuration → Redirect URLs: thêm `https://<domain-production>/auth/callback` (bên cạnh `/auth/confirm`).
+4. **Vercel**: đặt `NEXT_PUBLIC_AUTH_GOOGLE=1`, rồi **Redeploy**, vì biến `NEXT_PUBLIC_*` được nhúng lúc build.
+
+**Chạy local:** tạo OAuth client thứ hai (hoặc thêm vào client cũ) với redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Ghi `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=…` và `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=…` vào `supabase/.env` (đã được gitignore). Trong `supabase/config.jsonc`, đổi `auth.external.google.enabled` thành `true`, chạy `supabase stop && supabase start`, rồi đặt `NEXT_PUBLIC_AUTH_GOOGLE=1` trong `.env.local`. Owner local cũng phải là Gmail thật có trong `OWNER_EMAILS`.
+
 ### 2.5 Realtime
 
 Người xem link chia sẻ không đăng nhập và nhận broadcast trên kênh **public** (`private: false`). Trong mục Realtime → Settings, **không bật chế độ chỉ cho phép private channel / không tắt "Allow public access"**. Tên kênh `trip:<share_token>` không đoán được vì token 128-bit.
@@ -195,6 +210,7 @@ npx web-push generate-vapid-keys
 | `MAPBOX_ACCESS_TOKEN` | token server-only ở mục 3 |
 | `OWNER_EMAILS` | email owner, ngăn cách bằng dấu phẩy |
 | `NEXT_PUBLIC_APP_URL` | `https://<domain-production>` — dùng tạo link chia sẻ; thiếu thì khởi động có `console.error` và link trỏ về `http://localhost:3000` |
+| `NEXT_PUBLIC_AUTH_GOOGLE` | `1` để hiện nút đăng nhập Google, sau khi đã bật provider Google (mục 2.4). Bỏ trống thì chỉ có magic link |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | chỉ khi có GĐ3 (mục 4) |
 | `ROUTING_PROVIDER` | **KHÔNG đặt** ở production (đặt giá trị giả sẽ dùng nhà cung cấp routing giả) |
 | `PUSH_PROVIDER`, `E2E_OWNER_EMAIL` | **KHÔNG đặt** ở production |
@@ -286,6 +302,9 @@ Khi chuyến kết thúc, toàn bộ `positions` của chuyến bị xóa; `trip
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 | --- | --- | --- |
 | Bấm magic link rồi bị đưa về `/login?error=link` | Site URL / Redirect URLs trên Supabase sai; template không đúng dạng `{{ .SiteURL }}/auth/confirm?token_hash=…&type=email`; link đã dùng hoặc hết hạn; email không thuộc `OWNER_EMAILS` (bị đăng xuất) | Kiểm tra mục 2.4 và `OWNER_EMAILS` trên Vercel; yêu cầu gửi link mới và chỉ bấm một lần |
+| Bấm "Đăng nhập bằng Google" rồi về `/login?error=not-owner` | Gmail đã chọn chưa có user trên Supabase (đăng ký tự do đang tắt) hoặc không có trong `OWNER_EMAILS` | Tạo user owner bằng đúng Gmail đó (mục 2.6) và thêm vào `OWNER_EMAILS` |
+| Google báo `redirect_uri_mismatch` | Authorized redirect URI trên Google Cloud khác Callback URL của Supabase | Dán đúng `https://<project-ref>.supabase.co/auth/v1/callback` |
+| Về `/login?error=google` ngay sau khi chọn tài khoản | Chưa thêm `https://<domain>/auth/callback` vào Redirect URLs của Supabase, hoặc mở link callback ở trình duyệt khác với nơi bấm nút | Kiểm tra mục 2.4; bấm lại nút trên cùng trình duyệt |
 | Không nhận được email đăng nhập | Dùng SMTP mặc định (giới hạn thấp), vượt rate limit, vào spam, domain gửi chưa xác minh, người dùng chưa được tạo (đăng ký đã tắt) | Cấu hình custom SMTP, nâng rate limit, kiểm tra spam, chạy `create-owner`, xem Supabase Auth logs |
 | Người xem không cập nhật ngay | Realtime không cho kênh public, hoặc service role key sai/khóa kiểu mới (`broadcast thất bại 401/403` trong Vercel logs) | Sửa mục 2.2/2.5; trong lúc đó người xem vẫn cập nhật bằng polling 15 giây |
 | Lỗi `Thiếu biến môi trường SUPABASE_SERVICE_ROLE_KEY` hoặc `MAPBOX_ACCESS_TOKEN` | Chưa đặt biến cho môi trường Production (hoặc đặt cho Preview nhầm) | Thêm biến, Redeploy |
