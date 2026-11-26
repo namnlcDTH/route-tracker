@@ -184,7 +184,7 @@ npx web-push generate-vapid-keys
 
 1. Vercel → Add New → Project → Import repo GitHub private. Framework Next.js tự nhận diện; Build Command mặc định từ `package.json` (`next build --turbopack`), Install `npm install`. Node.js phiên bản **20 trở lên** (Project Settings → General → Node.js Version).
 2. Project Settings → Git → **Production Branch = `master`**.
-3. Region function: `vercel.json` đã khai báo `{ "regions": ["sin1"] }`, không cần chỉnh.
+3. Region function: `vercel.json` khai báo region **trùng vùng với project Supabase** (hiện là `syd1` vì project production ở `ap-southeast-2` Sydney; nếu project ở Singapore thì dùng `sin1`).
 4. Environment Variables, chọn môi trường **Production**:
 
 | Biến | Giá trị / ghi chú |
