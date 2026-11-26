@@ -5,9 +5,9 @@ import { toPositionRows, toProgressRow, toProgressState, toStopState } from '@/l
 import { applyPositionBatch, getOwnedTrip, getProgress, getStops } from '@/lib/db/trips';
 import { errorJson, invalid, json, readJson } from '@/lib/http';
 import { processBatch } from '@/lib/progress/process-batch';
-import { makeRouteContext } from '@/lib/progress/route-context';
 import { initialProgress } from '@/lib/progress/types';
 import { broadcastSnapshot } from '@/lib/realtime/broadcast';
+import { getRouteContext } from '@/lib/trips/route-cache';
 import { positionsBody } from '@/lib/validation';
 import { buildViewerSnapshot } from '@/lib/viewer/snapshot';
 
@@ -20,8 +20,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = positionsBody.safeParse(await readJson(req));
   if (!body.success) return invalid(body.error);
 
-  const [stopRows, progressRow] = await Promise.all([getStops(id), getProgress(id)]);
-  const ctx = makeRouteContext(g.trip.route);
+  // Một RouteContext (từ cache) cho cả processBatch, remainingM và snapshot
+  const [stopRows, progressRow, ctx] = await Promise.all([getStops(id), getProgress(id), getRouteContext(id)]);
   const result = processBatch(
     ctx,
     stopRows.map(toStopState),
@@ -35,6 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     },
   );
 
+  let stale = false;
   if (result.accepted.length > 0) {
     const newProgress = toProgressRow(id, result.state, new Date().toISOString());
     const newStops = stopRows.map((r) => ({
@@ -52,15 +53,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       // Chuyến vừa kết thúc, hoặc lô đã cũ so với tiến độ đã lưu: không phát snapshot.
       const fresh = await getOwnedTrip(g.trip.owner_id, id);
       if (!fresh || fresh.status !== 'active') return errorJson(409, 'Chuyến không ở trạng thái đang chạy.');
+      // Lô cũ: không ghi gì, báo cho client biết 0 điểm được nhận.
+      stale = true;
     } else {
-      const snapshot = buildViewerSnapshot(g.trip, newStops, newProgress);
+      const snapshot = buildViewerSnapshot(g.trip, newStops, newProgress, ctx);
       after(() => broadcastSnapshot(g.trip.share_token, snapshot));
     }
   }
 
   const next = result.state.nextStopSeq;
   const response: PositionsResponse = {
-    accepted: result.accepted.length,
+    accepted: stale ? 0 : result.accepted.length,
+    ...(stale ? { stale: true } : {}),
     progress: result.state,
     nextStop:
       next === null || next >= stopRows.length

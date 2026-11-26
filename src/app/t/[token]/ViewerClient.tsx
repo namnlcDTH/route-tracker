@@ -16,6 +16,7 @@ const POLL_MS = 15_000;
 export function ViewerClient({ token, geometry, initial }: { token: string; geometry: LngLat[] | null; initial: ViewerSnapshot }) {
   const [snap, setSnap] = useState(initial);
   const [now, setNow] = useState(() => Date.now());
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -26,16 +27,27 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
     let disposed = false;
+    let gone = false;
     let poll: ReturnType<typeof setInterval> | null = null;
     const refresh = async () => {
       const r = await fetch(`/api/t/${token}`, { cache: 'no-store' }).catch(() => null);
-      if (r?.ok && !disposed) {
+      if (!r || disposed) return;
+      if (r.status === 404) {
+        gone = true;
+        setExpired(true);
+        stopPolling();
+        return;
+      }
+      if (!r.ok) return;
+      try {
         const next = (await r.json()) as ViewerSnapshot;
-        setSnap((prev) => applySnapshot(prev, next));
+        if (!disposed) setSnap((prev) => applySnapshot(prev, next));
+      } catch {
+        /* phản hồi hỏng — bỏ qua, lần poll sau thử lại */
       }
     };
     const startPolling = () => {
-      if (poll || disposed) return;
+      if (poll || disposed || gone) return;
       void refresh();
       poll = setInterval(refresh, POLL_MS);
     };
@@ -72,9 +84,16 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
     [p?.lat, p?.lng, p?.heading], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const expiredBanner = expired && (
+    <p role="alert" className="rounded border border-red-300 p-3 text-red-700">
+      Link theo dõi này không còn hiệu lực.
+    </p>
+  );
+
   if (snap.status === 'finished') {
     return (
       <main className="mx-auto max-w-2xl space-y-4 p-4">
+        {expiredBanner}
         <h1 className="text-xl font-semibold">{snap.title}</h1>
         <FinishedSummary snap={snap} />
       </main>
@@ -86,6 +105,7 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-4">
+      {expiredBanner}
       <header>
         <h1 className="text-xl font-semibold">{snap.title}</h1>
         <p data-testid="signal" className={signal.lost ? 'font-semibold text-red-700' : 'text-sm text-slate-500'}>

@@ -1,10 +1,10 @@
 import 'server-only';
-import type { TripRow } from '@/lib/db/mappers';
+import type { TripMeta } from '@/lib/db/mappers';
 import { getOwnedTrip } from '@/lib/db/trips';
 import { notFound, unauthorized } from '@/lib/http';
 import { getOwner, type Owner } from './get-owner';
 
-export type Guarded = { ok: true; owner: Owner; trip: TripRow } | { ok: false; response: Response };
+export type Guarded = { ok: true; owner: Owner; trip: TripMeta } | { ok: false; response: Response };
 
 export async function guardOwnedTrip(tripId: string): Promise<Guarded> {
   const owner = await getOwner();
