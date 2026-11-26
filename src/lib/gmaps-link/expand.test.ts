@@ -12,7 +12,65 @@ describe('expandLink', () => {
     await expect(expandLink(FIXTURE_SHORT_URL, fetchImpl as unknown as typeof fetch)).resolves.toBe(
       new URL(FIXTURE_EXPANDED_URL).toString(),
     );
-    expect(fetchImpl).toHaveBeenCalledWith(FIXTURE_SHORT_URL, { redirect: 'manual' });
+    expect(fetchImpl).toHaveBeenCalledWith(FIXTURE_SHORT_URL, expect.objectContaining({ redirect: 'manual' }));
+  });
+
+  it('hết thời gian chờ → EXPAND_FAILED', async () => {
+    const fetchImpl = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+    await expect(expandLink(FIXTURE_SHORT_URL, fetchImpl as unknown as typeof fetch, 20)).rejects.toEqual(
+      new LinkError('EXPAND_FAILED'),
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('host rút gọn phải là https và không có port', async () => {
+    const fetchImpl = vi.fn();
+    for (const u of ['http://maps.app.goo.gl/x', 'https://goo.gl:8080/x']) {
+      await expect(expandLink(u, fetchImpl as unknown as typeof fetch)).rejects.toEqual(
+        new LinkError('NOT_GOOGLE_MAPS'),
+      );
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('Location tương đối được giải theo URL hiện tại', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(redirect('/abc'))
+      .mockResolvedValueOnce(redirect(FIXTURE_EXPANDED_URL));
+    await expect(expandLink('https://goo.gl/x', fetchImpl as unknown as typeof fetch)).resolves.toBe(
+      new URL(FIXTURE_EXPANDED_URL).toString(),
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[1][0]).toBe('https://goo.gl/abc');
+  });
+
+  it('redirect tới host giả mạo hậu tố bị từ chối', async () => {
+    const fetchImpl = vi.fn(async () => redirect('https://maps.app.goo.gl.evil.com/'));
+    await expect(expandLink(FIXTURE_SHORT_URL, fetchImpl as unknown as typeof fetch)).rejects.toEqual(
+      new LinkError('NOT_GOOGLE_MAPS'),
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('userinfo giả mạo host bị từ chối, không fetch', async () => {
+    const fetchImpl = vi.fn();
+    await expect(
+      expandLink('https://maps.app.goo.gl@evil.com/x', fetchImpl as unknown as typeof fetch),
+    ).rejects.toEqual(new LinkError('NOT_GOOGLE_MAPS'));
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('3xx không có Location → EXPAND_FAILED', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 302 }));
+    await expect(expandLink(FIXTURE_SHORT_URL, fetchImpl as unknown as typeof fetch)).rejects.toEqual(
+      new LinkError('EXPAND_FAILED'),
+    );
   });
 
   it('link đầy đủ thì trả luôn, không fetch', async () => {
