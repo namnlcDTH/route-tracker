@@ -6,6 +6,7 @@ import { publicEnv } from '@/lib/env';
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
   return createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
+    cookieOptions: { secure: process.env.NODE_ENV === 'production' },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (list) => {

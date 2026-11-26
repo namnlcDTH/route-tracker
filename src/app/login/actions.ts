@@ -21,8 +21,8 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
       options: { shouldCreateUser: false, emailRedirectTo: `${publicEnv.appUrl}/auth/confirm` },
     });
     if (error) {
+      // Không phân biệt kết quả với người gọi để không lộ email nào hợp lệ.
       console.error('signInWithOtp', error.message);
-      return { status: 'error', message: 'Không gửi được email, hãy thử lại sau 1 phút.' };
     }
   }
   return { status: 'sent', message: 'Nếu email được phép, link đăng nhập đã được gửi. Hãy kiểm tra hộp thư.' };
