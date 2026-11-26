@@ -1,7 +1,10 @@
 import 'server-only';
 import { isShareToken } from '@/lib/share-token';
 import { createSupabaseAdmin } from '@/lib/supabase/admin';
-import type { PositionRow, ProgressRow, StopRow, TripRow } from './mappers';
+import type { RouteResult } from '@/lib/routing/types';
+import type { PositionRow, ProgressRow, StopRow, TripMeta, TripRow } from './mappers';
+
+export type { TripMeta } from './mappers';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -11,6 +14,10 @@ function must<T>(r: Result<T>): T {
   return r.data as T;
 }
 const db = () => createSupabaseAdmin();
+
+/** Mọi cột trừ `route` (1–2 MB): route chỉ đọc qua getTripRoute / route-cache. */
+const TRIP_META_COLUMNS =
+  'id,owner_id,title,source_url,status,share_token,planned_start_at,started_at,finished_at,total_distance_m,total_duration_s,created_at';
 
 export type TripListItem = Pick<TripRow, 'id' | 'title' | 'status' | 'created_at' | 'started_at'>;
 export type NewTripRow = Pick<
@@ -30,16 +37,27 @@ export async function listTrips(ownerId: string): Promise<TripListItem[]> {
   return rows ?? [];
 }
 
-export async function getOwnedTrip(ownerId: string, tripId: string): Promise<TripRow | null> {
+export async function getOwnedTrip(ownerId: string, tripId: string): Promise<TripMeta | null> {
   if (!UUID_RE.test(tripId)) return null;
-  return must<TripRow | null>(
-    await db().from('trips').select('*').eq('id', tripId).eq('owner_id', ownerId).maybeSingle(),
+  return must<TripMeta | null>(
+    await db().from('trips').select(TRIP_META_COLUMNS).eq('id', tripId).eq('owner_id', ownerId).maybeSingle(),
   );
 }
 
-export async function getTripByToken(token: string): Promise<TripRow | null> {
+export async function getTripByToken(token: string): Promise<TripMeta | null> {
   if (!isShareToken(token)) return null;
-  return must<TripRow | null>(await db().from('trips').select('*').eq('share_token', token).maybeSingle());
+  return must<TripMeta | null>(
+    await db().from('trips').select(TRIP_META_COLUMNS).eq('share_token', token).maybeSingle(),
+  );
+}
+
+/** Tuyến của chuyến (bất biến sau khi tạo). Không kiểm tra quyền: gọi sau khi đã có TripMeta hợp lệ. */
+export async function getTripRoute(tripId: string): Promise<RouteResult> {
+  const row = must<{ route: RouteResult } | null>(
+    await db().from('trips').select('route').eq('id', tripId).maybeSingle(),
+  );
+  if (!row) throw new Error(`Trip ${tripId} not found`);
+  return row.route;
 }
 
 export async function getStops(tripId: string): Promise<StopRow[]> {
@@ -80,7 +98,7 @@ export async function markTripStarted(tripId: string, startedAt: string, progres
   return !!updated?.length;
 }
 
-/** active → finished, xoá toàn bộ positions. Trả false nếu chuyến không đang chạy. */
+/** active → finished, xoá toàn bộ positions và vị trí cuối trong trip_progress. Trả false nếu chuyến không đang chạy. */
 export async function markTripFinished(tripId: string, finishedAt: string): Promise<boolean> {
   must(
     await db()
@@ -96,6 +114,13 @@ export async function markTripFinished(tripId: string, finishedAt: string): Prom
   );
   if (trip?.status !== 'finished') return false;
   must(await db().from('positions').delete().eq('trip_id', tripId));
+  // Riêng tư: không giữ vị trí cuối sau khi kết thúc (giữ quãng đã đi / last_fix_at cho tóm tắt).
+  must(
+    await db()
+      .from('trip_progress')
+      .update({ lat: null, lng: null, speed_kmh: null, heading: null })
+      .eq('trip_id', tripId),
+  );
   return true;
 }
 

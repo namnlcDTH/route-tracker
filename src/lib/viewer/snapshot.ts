@@ -1,6 +1,6 @@
-import { toProgressState, toStopState, type ProgressRow, type StopRow, type TripRow, type TripStatus } from '@/lib/db/mappers';
+import { toProgressState, toStopState, type ProgressRow, type StopRow, type TripMeta, type TripStatus } from '@/lib/db/mappers';
 import { computeStopEtas } from '@/lib/progress/eta';
-import { makeRouteContext } from '@/lib/progress/route-context';
+import type { RouteContext } from '@/lib/progress/route-context';
 
 export interface ViewerStop {
   seq: number;
@@ -40,7 +40,16 @@ export interface ViewerSnapshot {
   progress: ViewerProgress | null;
 }
 
-export function buildViewerSnapshot(trip: TripRow, stops: StopRow[], progress: ProgressRow | null): ViewerSnapshot {
+/**
+ * `ctx` chỉ cần khi chuyến đang chạy (để tính ETA từng điểm); null → không có ETA từng điểm.
+ * Người gọi lấy từ route-cache, chỉ khi `trip.status === 'active'`.
+ */
+export function buildViewerSnapshot(
+  trip: TripMeta,
+  stops: StopRow[],
+  progress: ProgressRow | null,
+  ctx: RouteContext | null,
+): ViewerSnapshot {
   const base = {
     title: trip.title,
     status: trip.status,
@@ -86,7 +95,7 @@ export function buildViewerSnapshot(trip: TripRow, stops: StopRow[], progress: P
 
   const state = toProgressState(progress);
   const nowIso = progress.last_fix_at ?? trip.started_at ?? new Date().toISOString();
-  const etas = computeStopEtas(makeRouteContext(trip.route), stops.map(toStopState), state, nowIso);
+  const etas = ctx ? computeStopEtas(ctx, stops.map(toStopState), state, nowIso) : {};
   return {
     ...base,
     stops: viewerStops(etas),
