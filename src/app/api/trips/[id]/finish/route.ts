@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { notifyTripFinished } from '@/lib/push/notify';
 import { guardOwnedTrip } from '@/lib/auth/trip-guard';
 import { markTripFinished } from '@/lib/db/trips';
 import { errorJson, json } from '@/lib/http';
@@ -18,5 +19,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const finishedAt = new Date(g.trip.finished_at ?? now).toISOString();
   const snapshotTrip = { ...g.trip, status: 'finished' as const, finished_at: finishedAt };
   after(() => publishSnapshot(snapshotTrip));
+  after(() => notifyTripFinished(snapshotTrip, finishedAt));
   return json({ ok: true, finishedAt });
 }

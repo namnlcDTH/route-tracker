@@ -4,7 +4,7 @@ import type { TripEvent } from './events';
 import { notifyTripFinishedWith, notifyTripStartedWith, notifyTripWith, type NotifyDeps } from './notify';
 import { FakePushSender, type SendResult } from './sender';
 
-const trip = { id: 'trip-1', title: 'Về quê', share_token: 'TOKEN', route: { totalDurationS: 3600 } };
+const trip = { id: 'trip-1', title: 'Về quê', share_token: 'TOKEN', total_duration_s: 3600 };
 const stops: StopState[] = [0, 1, 2].map((seq) => ({
   seq,
   lat: 10,

@@ -4,6 +4,8 @@ import { guardOwnedTrip } from '@/lib/auth/trip-guard';
 import { toPositionRows, toProgressRow, toProgressState, toStopState } from '@/lib/db/mappers';
 import { applyPositionBatch, getOwnedTrip, getProgress, getStops } from '@/lib/db/trips';
 import { errorJson, invalid, json, readJson } from '@/lib/http';
+import { detectBatchEvents } from '@/lib/push/events';
+import { notifyTrip } from '@/lib/push/notify';
 import { processBatch } from '@/lib/progress/process-batch';
 import { initialProgress } from '@/lib/progress/types';
 import { broadcastSnapshot } from '@/lib/realtime/broadcast';
@@ -58,6 +60,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     } else {
       const snapshot = buildViewerSnapshot(g.trip, newStops, newProgress, ctx);
       after(() => broadcastSnapshot(g.trip.share_token, snapshot));
+      const events = detectBatchEvents(stopRows.map(toStopState), result.stops, result.state);
+      if (events.length > 0) after(() => notifyTrip(g.trip, events));
     }
   }
 

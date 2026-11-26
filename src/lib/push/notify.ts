@@ -13,7 +13,7 @@ export interface NotifyTrip {
   id: string;
   title: string;
   share_token: string;
-  route: { totalDurationS: number };
+  total_duration_s: number;
 }
 
 export interface NotifyDeps {
@@ -78,7 +78,7 @@ export async function notifyTripWith(d: NotifyDeps, trip: NotifyTrip, events: Tr
 export async function notifyTripStartedWith(d: NotifyDeps, trip: NotifyTrip, startedAt: string): Promise<void> {
   try {
     const stops = await d.getStops(trip.id);
-    const eta = stops.length >= 2 ? plannedFinalEta(startedAt, trip.route.totalDurationS, stops) : null;
+    const eta = stops.length >= 2 ? plannedFinalEta(startedAt, trip.total_duration_s, stops) : null;
     await notifyTripWith(d, trip, [{ type: 'start', key: 'start', at: startedAt, etaFinalAt: eta }]);
   } catch (err) {
     console.error('[push] Thông báo khởi hành thất bại', err);
