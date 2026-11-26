@@ -6,6 +6,7 @@ import { channelName, SNAPSHOT_EVENT } from '@/lib/realtime/channel';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import type { LngLat } from '@/lib/types';
 import { hhmm, kmText, signalText } from '@/lib/viewer/format';
+import { applySnapshot } from '@/lib/viewer/merge';
 import type { ViewerSnapshot } from '@/lib/viewer/snapshot';
 import { stopStatusText } from '@/lib/viewer/timeline';
 import { FinishedSummary } from './FinishedSummary';
@@ -28,7 +29,10 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
     let poll: ReturnType<typeof setInterval> | null = null;
     const refresh = async () => {
       const r = await fetch(`/api/t/${token}`, { cache: 'no-store' }).catch(() => null);
-      if (r?.ok && !disposed) setSnap((await r.json()) as ViewerSnapshot);
+      if (r?.ok && !disposed) {
+        const next = (await r.json()) as ViewerSnapshot;
+        setSnap((prev) => applySnapshot(prev, next));
+      }
     };
     const startPolling = () => {
       if (poll || disposed) return;
@@ -41,7 +45,7 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
     };
     const channel = supabase
       .channel(channelName(token))
-      .on('broadcast', { event: SNAPSHOT_EVENT }, ({ payload }) => setSnap(payload as ViewerSnapshot))
+      .on('broadcast', { event: SNAPSHOT_EVENT }, ({ payload }) => setSnap((prev) => applySnapshot(prev, payload as ViewerSnapshot)))
       .subscribe((status) => {
         if (disposed) return;
         if (status === 'SUBSCRIBED') {
