@@ -60,7 +60,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     } else {
       const snapshot = buildViewerSnapshot(g.trip, newStops, newProgress, ctx);
       after(() => broadcastSnapshot(g.trip.share_token, snapshot));
-      const events = detectBatchEvents(stopRows.map(toStopState), result.stops, result.state);
+      const events = detectBatchEvents(stopRows.map(toStopState), result.stops, result.state, {
+        startedAt: g.trip.started_at,
+      });
       if (events.length > 0) after(() => notifyTrip(g.trip, events));
     }
   }

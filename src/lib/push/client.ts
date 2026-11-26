@@ -9,3 +9,10 @@ export function urlBase64ToUint8Array(b64: string): Uint8Array<ArrayBuffer> {
 export function isIos(userAgent: string, platform: string, maxTouchPoints: number): boolean {
   return /iPad|iPhone|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1);
 }
+
+/** So sánh applicationServerKey của đăng ký hiện có với khoá VAPID hiện tại. */
+export function sameKey(a: ArrayBuffer | null, b: Uint8Array): boolean {
+  if (!a) return false;
+  const x = new Uint8Array(a);
+  return x.length === b.length && x.every((v, i) => v === b[i]);
+}

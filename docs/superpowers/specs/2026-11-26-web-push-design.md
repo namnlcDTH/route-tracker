@@ -70,8 +70,8 @@ plannedFinalEta(startIso: string, totalDurationS: number, stops: StopState[]): s
 
 Với một lô vị trí đã được áp dụng thành công:
 - Với mỗi điểm dừng `seq` có `arrivedAt` chuyển từ null sang có giá trị: nếu `seq === n−1` → `arrive_final`; nếu `0 < seq < n−1` → `arrive:<seq>`.
-- Với mỗi điểm dừng `0 < seq < n−1` có `departedAt` chuyển từ null sang có giá trị → `depart:<seq>`, `nextSeq` = `next.nextStopSeq`.
-- `near_final`: nếu `next.etaFinalAt` và `next.lastFixAt` có giá trị, điểm cuối chưa có `arrivedAt` (trong `nextStops`), và `etaFinalAt − lastFixAt ≤ 30 phút` → `near_final` với `minutes = max(1, round(...))`. Trùng lặp được chặn bởi nhật ký nên điều kiện không cần "vượt ngưỡng".
+- Với mỗi điểm dừng `0 < seq < n−1` có `departedAt` chuyển từ null sang có giá trị → `depart:<seq>`, `nextSeq` = `seq + 1` (điểm dừng kế tiếp theo kế hoạch, không phụ thuộc tiến độ cuối lô).
+- `near_final`: nếu `next.etaFinalAt` và `next.lastFixAt` có giá trị, điểm cuối chưa có `arrivedAt` (trong `nextStops`), và `etaFinalAt − lastFixAt ≤ 30 phút`, và chuyến đã chạy ≥ 10 phút (`lastFixAt − started_at ≥ NEAR_FINAL_MIN_RUN_MIN`; tham số tuỳ chọn `opts.startedAt`, bỏ qua kiểm tra nếu thiếu) → `near_final` với `minutes = max(1, round(...))`. Trùng lặp được chặn bởi nhật ký nên điều kiện không cần "vượt ngưỡng".
 - Thứ tự trả về: theo `seq` tăng dần, `near_final` cuối cùng; nếu cùng lô có `arrive_final` thì bỏ `near_final`.
 
 Sự kiện `start` và `finish` được tạo trực tiếp trong API start/finish.
