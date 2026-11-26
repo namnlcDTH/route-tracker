@@ -12,6 +12,64 @@
 
 ---
 
+## Thay đổi so với plan trong quá trình triển khai
+
+Nội dung các Task bên dưới được giữ nguyên làm bản ghi lịch sử của kế hoạch; mã/lệnh trong đó có thể khác bản cuối. Danh sách này tổng hợp các điều chỉnh và sửa lỗi phát sinh qua review (theo `git log` và diff), kèm commit. Hành vi cuối cùng được mô tả trong spec. Hai số đếm test sai trong plan đã được sửa tại chỗ (Task 7: 5 test; Task 14: 4 + 3 + 6).
+
+**Task 2 (geo)** — `419ea85`: chặn hình học suy biến (đoạn dài 0, mảng rỗng) trong `haversine`/`segment projection`, thêm test biên.
+
+**Task 3–5 (gmaps-link)**
+- `d230407`: giới hạn độ dài varint khi giải mã protobuf `geocode`, thêm test biên cho decoder.
+- `31d5c36`: siết các trường hợp biên khi phân tích URL; ghim cách đọc `geocode` thô.
+- `299c00d`: thêm timeout khi mở rộng link rút gọn; host rút gọn chỉ nhận `https`; hủy body của response redirect.
+
+**Task 6 (RoutingProvider)** — `ea5f24d`: thêm timeout cho Mapbox; kiểm tra chặt hơn khi parse response; chọn provider chặt hơn (`provider.ts`); bổ sung test.
+
+**Task 2/7 (hình học, route context)** — `4b2d847`: `positionAlong` chịu được đầu vào xấu (NaN, âm, Infinity, đúng biên `cumDist`) và đoạn cuối dài 0.
+
+**Task 8 (ETA)** — `4b2d847`: `computeStopEtas` không throw khi `nowIso` không hợp lệ, `nextStopSeq` âm, `arrivedAt` không parse được (coi như vừa tới) hoặc `currentStopSeq` trỏ tới điểm không tồn tại.
+
+**Task 9 (`processBatch`)**
+- `f2b7f5a`: cửa sổ chiếu bị chặn phía trước theo tốc độ hợp lý (`max(500 m, Δt·45 m/s + 2·accuracy)`); chống "đi ngang qua" (điều kiện đến thêm: vị trí dọc tuyến cách stop ≤ 500 m); rời điểm dừng dùng `khoảng cách − accuracy > 400 m`; bỏ điểm có giờ GPS ở tương lai (`maxRecordedAt`, API đặt `now + 2 phút`). Thêm hằng `maxSpeedMps`, `minAheadM`, `arriveAlongM` vào `THRESHOLDS`.
+- `b988b31`: điểm đầu tiên (chưa có `lastFixAt`) tìm trên toàn tuyến, chỉ giới hạn theo tốc độ từ điểm thứ hai trở đi (tránh kẹt khi tài xế bắt đầu giữa tuyến).
+- `22deeea`: thêm `minRecordedAt` — API bỏ điểm trước `started_at` của chuyến.
+- Cửa sổ lùi là −20 đoạn; phía trước không còn "+2000 đoạn" như spec/plan ban đầu.
+
+**Task 10 (schema, share token)** — `57f28f4`: không đổi so với plan.
+
+**Task 11 (Supabase, migration)**
+- `1c9cb87`: file cấu hình Supabase CLI thực tế là `supabase/config.jsonc` (không phải `config.toml` như plan); `enable_signup = false`, `additional_redirect_urls` gồm `/auth/confirm`.
+- `1fb4fea`: migration `20261126000000_positions_unique.sql` thêm unique `(trip_id, recorded_at)` trên `positions` và bỏ index thường cùng cột (gửi lại lô không trùng bản ghi).
+- `22deeea`: migration `20261126010000_apply_position_batch.sql` — RPC `apply_position_batch` ghi nguyên tử (khóa dòng `trips`, chỉ khi `active`, từ chối lô có `last_fix_at` ≤ đã lưu, `execute` chỉ cho `service_role`). Task 17 và `lib/db/trips.ts` gọi RPC thay vì nhiều lệnh ghi riêng lẻ.
+
+**Task 12 (đăng nhập)** — `ded16ec`: `/auth/confirm` chỉ hiện nút, token chỉ bị tiêu thụ khi bấm (POST, server action) để chống bộ quét link email; siết cookie (`secure` ở production) cho Supabase client và middleware (giữ cookie/header cache khi redirect); `scripts/create-owner.ts` kiểm tra `OWNER_EMAILS` (có `--force`).
+
+**Task 13 (truy vấn)** — `1fb4fea`: `markTripStarted`/`markTripFinished` an toàn khi gọi lại; `finish` xóa `positions` bất cứ khi nào chuyến đã `finished`.
+
+**Task 14 (snapshot, định dạng)** — `bdcdc3f`: siết test cho snapshot, biên của `format` (`hhmm` nửa đêm, `signalText`) và timeline (chuyến đã kết thúc, điểm chỉ có `departedAt`).
+
+**Task 15 (broadcast)** — `d36719d`: timeout 3 giây cho REST broadcast, best-effort theo env (không có env hoặc lỗi chỉ ghi log), thêm contract test (`broadcast.test.ts`, stub `server-only` cho Vitest).
+
+**Task 16–17 (API)** — `22deeea`: `positions` ghi bằng RPC; nếu RPC trả `false` thì 409 khi chuyến không còn `active`, còn lô cũ thì trả 200 không phát snapshot; broadcast chạy sau response bằng `after()` từ `next/server`; `start`/`finish` điều chỉnh cho retry-safe.
+
+**Task 21 (thư viện tài xế)**
+- `f3a36e5`: hàng đợi gán `seq` đơn điệu, xóa theo danh tính (`dropThrough`) thay vì theo số lượng; sender single-flight theo từng hàng đợi; chuẩn hóa fix (`toPositionInput`) và bỏ fix `accuracy > 100 m` ở máy tài xế; kết thúc chuyến an toàn hơn.
+- `aa1c4b5`: Web Lock tự xin khi mở trang (chỉ một tab gửi vị trí); `AbortSignal.timeout` có phương án dự phòng bằng `AbortController`; hàng đợi đọc được định dạng mảng cũ.
+- Ngưỡng heartbeat là 28 s (chu kỳ gọi `getCurrentPosition` 30 s).
+
+**Task 22 (trang tài xế)**
+- `f3a36e5`: kết thúc chuyến drain hàng đợi (≤ 60 giây); còn điểm chưa gửi thì hiện số điểm và cần bấm thêm để xác nhận.
+- `aa1c4b5`: unmount giữa lúc kết thúc không gọi `finish`; hiển thị trạng thái khóa tab ("đang mở ở tab khác").
+- Banner phiên đăng nhập hết hạn khi 401/403; cảnh báo khi server liên tục bỏ điểm (`serverIgnoring`) hoặc IndexedDB lỗi.
+
+**Task 23 (trang người thân)** — `a05e57d`: trạng thái chuyến không bao giờ lùi (`lib/viewer/merge.ts`, `applySnapshot`) khi snapshot muộn đến từ Realtime/polling; ETA gắn nhãn "(ước tính)" khi mất tín hiệu.
+
+**Task 24 (E2E)** — `95f9fcf`: kịch bản đổi sang các điểm dừng nhập thủ công cách nhau ~1,1 km (A, B, C dọc vĩ tuyến 10°, kinh độ 106,00 / 106,01 / 106,02) để phép chiếu GPS (giới hạn tốc độ hợp lý) và điều kiện tới nơi đều thỏa; đăng nhập qua trang xác nhận (bấm nút "Đăng nhập"). Test đọc link vẫn dùng fixture 6 điểm.
+
+**Task 25 (Mapbox thật, deploy)** — `69721a0`: thêm `scripts/smoke-mapbox.ts` và cấu hình region trong `vercel.json`.
+
+---
+
 ## Những điểm plan làm rõ hoặc bổ sung so với spec
 
 Đây là những chỗ spec chưa nói hết. Cần chủ dự án xác nhận trước khi làm Task 9 và Task 21.
@@ -1588,7 +1646,7 @@ export function durationAt(ctx: RouteContext, distanceM: number): number {
 - [ ] **Step 6: Chạy test, xác nhận đạt**
 
 Run: `npx vitest run src/lib/progress/route-context.test.ts`
-Expected: PASS (6 tests).
+Expected: PASS (5 tests).
 
 - [ ] **Step 7: Commit**
 
@@ -3346,7 +3404,7 @@ export function stopStatusText(stop: ViewerStop, snap: ViewerSnapshot): string {
 - [ ] **Step 6: Chạy test, xác nhận đạt**
 
 Run: `npx vitest run src/lib/viewer`
-Expected: PASS (5 + 3 + 6 tests).
+Expected: PASS (4 + 3 + 6 tests).
 
 - [ ] **Step 7: Commit**
 

@@ -1,7 +1,7 @@
 # Route Tracker — Thiết kế
 
 - Ngày: 2026-11-25
-- Trạng thái: Đã duyệt thiết kế, chờ review spec
+- Trạng thái: Đã duyệt thiết kế; đã đồng bộ với bản triển khai GĐ1 (các mục 2, 3, 6, 7, 9, 12)
 - Phạm vi spec này: **Giai đoạn 1 (MVP)**. Giai đoạn 2–4 chỉ ghi định hướng.
 
 ## 1. Mục tiêu
@@ -21,7 +21,7 @@ Nhiều người dùng/đăng ký tài khoản, nhiều xe trong một chuyến,
 | Thành phần | Lựa chọn |
 |---|---|
 | Web/API | Next.js 15 (App Router, TypeScript), deploy Vercel |
-| CSDL, Auth, Realtime | Supabase (Postgres + RLS, Auth magic link email, Realtime Broadcast) |
+| CSDL, Auth, Realtime | Supabase (Postgres + RLS, Auth magic link email, Realtime Broadcast). Cấu hình Supabase CLI nằm ở `supabase/config.jsonc` (không phải `config.toml`) |
 | Tính đường | Mapbox Directions API, profile `driving`, `geometries=geojson`, `overview=full`, `annotations=maxspeed,duration,distance` |
 | Bản đồ | MapLibre GL JS + tile OpenFreeMap (OSM, không cần key) |
 | Test | Vitest (unit), Playwright (E2E) |
@@ -43,6 +43,8 @@ Người thân ◀──────── /t/[token] ◀───────�
 - Mọi thao tác ghi đi qua API route của Next.js (server dùng Supabase service role sau khi kiểm tra quyền).
 - Trình duyệt không bao giờ thấy Mapbox secret token hay service role key.
 - Người xem nhận cập nhật qua kênh Realtime Broadcast tên `trip:<share_token>`; tên kênh không đoán được vì token 128-bit.
+- Server phát broadcast qua REST (`POST {SUPABASE_URL}/realtime/v1/api/broadcast`, timeout 3 giây, best-effort: lỗi chỉ ghi log vì người xem có polling dự phòng). Việc phát được thực hiện **sau khi đã trả response** bằng `after()` của `next/server`, nên không làm chậm tài xế.
+- Đăng nhập: tắt đăng ký tự do trên Supabase (`enable_signup = false`); user chủ chuyến được tạo bằng script `scripts/create-owner.ts <email>` (service role, `email_confirm: true`).
 
 ## 4. Đọc link Google Maps (`lib/gmaps-link`)
 
@@ -134,7 +136,8 @@ positions (
   heading real,
   accuracy_m real,
   recorded_at timestamptz not null,          -- thời điểm GPS trên điện thoại
-  received_at timestamptz not null default now()
+  received_at timestamptz not null default now(),
+  unique (trip_id, recorded_at)              -- unique index; gửi lại cùng lô không tạo bản ghi trùng
 )
 
 trip_progress (
@@ -146,6 +149,7 @@ trip_progress (
   current_stop_seq int,                      -- đang ở điểm dừng này (null nếu đang chạy)
   next_stop_seq int,
   off_route boolean not null default false,
+  off_route_streak int not null default 0,   -- số điểm liên tiếp cách tuyến > 300 m, lưu qua các lô
   eta_next_at timestamptz,
   eta_final_at timestamptz,
   updated_at timestamptz not null default now()
@@ -153,12 +157,19 @@ trip_progress (
 ```
 
 - RLS: `trips`, `stops`, `positions`, `trip_progress` — chỉ `owner_id = auth.uid()` được đọc/ghi qua client. Người xem đọc qua API route dùng service role sau khi khớp `share_token`.
+- **RPC `apply_position_batch(p_trip, p_positions, p_progress, p_stops) → boolean`** ghi nguyên tử một lô (insert `positions` với `on conflict do nothing`, upsert `trip_progress`, cập nhật `stops`) trong một transaction:
+  - khóa dòng `trips` (`for update`) để tuần tự hóa với `finish`;
+  - chỉ ghi khi `status = 'active'`, ngược lại trả `false`;
+  - từ chối lô cũ: nếu `last_fix_at` mới ≤ `trip_progress.last_fix_at` đã lưu thì trả `false` (hai lô song song/đến muộn không ghi đè tiến độ mới hơn);
+  - `revoke` khỏi `public`, `anon`, `authenticated`; chỉ `service_role` được `execute`.
+  Khi RPC trả `false`, API trả 409 nếu chuyến không còn `active`; nếu chuyến vẫn `active` (lô cũ) thì trả 200 và không phát snapshot.
 - Khi chuyến chuyển sang `finished`: xóa toàn bộ `positions` của chuyến; giữ `trips`, `stops` (giờ đến/đi), `trip_progress` làm tóm tắt.
 
 ## 7. Các trang
 
 ### 7.1 `/` — Bảng điều khiển (yêu cầu đăng nhập)
-- Đăng nhập bằng magic link email. Chỉ email trong biến môi trường `OWNER_EMAILS` mới được dùng (không cho đăng ký tự do).
+- Đăng nhập bằng magic link email. Chỉ email trong biến môi trường `OWNER_EMAILS` mới được gửi link (luôn trả cùng một thông báo để không lộ email hợp lệ); đăng ký tự do bị tắt, user chủ chuyến tạo bằng script (mục 3).
+- Link trong email trỏ tới `/auth/confirm?token_hash=...&type=...`. Trang này (GET) chỉ hiển thị nút "Đăng nhập"; token chỉ bị tiêu thụ khi người dùng bấm (POST, server action), để bộ quét link của email/tin nhắn không làm hết hạn link.
 - Danh sách chuyến (tiêu đề, trạng thái, ngày). Nút "Tạo chuyến".
 - Chi tiết chuyến: nút copy link chia sẻ, nút "Mở trang tài xế", nút "Tạo lại link chia sẻ" (đổi `share_token`).
 
@@ -168,8 +179,12 @@ trip_progress (
 ### 7.3 `/trips/[id]/drive` — Trang tài xế (yêu cầu đăng nhập, chủ chuyến)
 - Nút **Bắt đầu chuyến** (→ `status = active`, `started_at`) và **Kết thúc chuyến** (xác nhận 2 bước).
 - `navigator.geolocation.watchPosition` với `enableHighAccuracy: true`.
-- Gửi vị trí khi: ≥ 5 giây từ lần gửi trước **hoặc** di chuyển ≥ 50 m; luôn gửi ít nhất mỗi 30 giây khi đứng yên.
-- Gửi theo lô `POST /api/trips/[id]/positions` (mảng ≤ 50 điểm). Điểm chưa gửi được lưu IndexedDB, gửi bù theo thứ tự khi có mạng.
+- Quy tắc lấy mẫu: ghi một điểm khi *(≥ 5 giây **và** ≥ 50 m)* kể từ điểm ghi trước, **hoặc** ≥ 28 giây (ngưỡng heartbeat 28 s cho chu kỳ 30 s để nhịp lệch sớm không bị bỏ). Khi đứng yên `watchPosition` gần như không phát sự kiện nên cứ 30 giây gọi thêm `getCurrentPosition`.
+- Chuẩn hóa ở máy tài xế trước khi xếp hàng: bỏ fix có lat/lng/timestamp không hợp lệ; `speed` âm → `null` (trên 100 m/s thì kẹp 100), `heading` ngoài [0, 360] và `accuracy` < 0 → `null`; bỏ fix có `accuracy > 100 m` (khớp bộ lọc ở server).
+- Hàng đợi IndexedDB (idb-keyval) lưu `{nextSeq, items:[{seq, p}]}`; mỗi điểm có `seq` tăng đơn điệu, xóa theo danh tính (`seq ≤ throughSeq`) chứ không theo số lượng nên xóa trùng một lô không làm mất điểm mới. Mọi thao tác hàng đợi chạy tuần tự; đọc được định dạng mảng cũ.
+- Gửi theo lô `POST /api/trips/[id]/positions` (mảng ≤ 50 điểm, timeout 15 giây) bằng **sender single-flight**: gọi chồng nhau nhận lại cùng một promise; vòng gửi 3 giây và nút kết thúc dùng chung. 409/404 → dừng và xóa hàng đợi; 400 → bỏ lô; 401/403 → giữ hàng đợi và hiện banner phiên đăng nhập hết hạn; lỗi mạng/5xx → thử lại vòng sau.
+- Chỉ một tab được gửi vị trí cho mỗi chuyến: giữ Web Lock `driver-<tripId>`; tab thứ hai hiện thông báo đang mở ở tab khác và tự tiếp quản khi tab kia đóng. Không có Web Locks API thì coi như đã giữ khóa.
+- **Kết thúc chuyến**: bấm lần 1 → xác nhận (tự reset sau vài giây) → bấm lần 2 sẽ *drain* hàng đợi (tối đa 60 giây, dừng sớm khi retry/hết phiên/chuyến đã dừng) rồi mới gọi `finish`. Nếu còn điểm chưa gửi được, hiện số điểm còn lại và cần bấm thêm một lần để kết thúc và bỏ chúng. Unmount giữa chừng thì hủy an toàn, không gọi `finish`.
 - Wake Lock API giữ màn hình sáng; nếu trình duyệt không hỗ trợ, hiện cảnh báo "Giữ màn hình bật trong suốt chuyến đi".
 - Hiển thị: tốc độ hiện tại (chữ lớn), điểm dừng tiếp theo + km còn lại, trạng thái gửi (đã gửi / đang chờ N điểm).
 
@@ -178,7 +193,8 @@ trip_progress (
 - Bản đồ: tuyến đường, marker các điểm dừng (đánh số), marker xe xoay theo hướng.
 - Timeline: mỗi điểm dừng hiển thị trạng thái (đã qua lúc HH:mm / đang nghỉ từ HH:mm / dự kiến HH:mm).
 - ETA đến điểm tiếp theo và đến đích; km đã đi / tổng km.
-- "Cập nhật X giây trước". Nếu `last_fix_at` cũ hơn 3 phút: "Mất tín hiệu từ HH:mm".
+- "Cập nhật X giây trước". Nếu `last_fix_at` cũ hơn 3 phút: "Mất tín hiệu từ HH:mm"; khi đó các ETA được gắn nhãn "(ước tính)".
+- Trạng thái chuyến chỉ tiến, không lùi (`planned` < `active` < `finished`): snapshot đến muộn có trạng thái thấp hơn trạng thái đang hiển thị (từ Realtime hoặc polling) bị bỏ qua (`lib/viewer/merge.ts`).
 - `planned`: hiển thị lộ trình + "Chưa khởi hành". `finished`: chỉ hiển thị tóm tắt (giờ xuất phát, giờ đến từng điểm, tổng km, tổng thời gian); không hiển thị vị trí.
 - Nhận cập nhật qua Realtime Broadcast; nếu kênh mất kết nối thì gọi `GET /api/t/[token]` mỗi 15 giây.
 - Thẻ `<meta name="robots" content="noindex">`.
@@ -195,22 +211,27 @@ trip_progress (
 | POST | `/api/trips/[id]/positions` | chủ | nhận lô vị trí, xử lý mục 9 |
 | GET | `/api/t/[token]` | công khai | trạng thái hiện tại cho người xem |
 
-Mọi input được validate bằng Zod. Positions chỉ được nhận khi chuyến `active`.
+Mọi input được validate bằng Zod. Positions chỉ được nhận khi chuyến `active`. `start`/`finish` an toàn khi gọi lại (retry-safe): `finish` xóa `positions` bất cứ khi nào chuyến đã `finished`, kể cả khi đã kết thúc từ lần gọi trước.
 
 ## 9. Xử lý một lô vị trí (`lib/progress`)
 
-Với mỗi điểm theo thứ tự `recorded_at` tăng dần (bỏ điểm cũ hơn `last_fix_at`):
+Với mỗi điểm theo thứ tự `recorded_at` tăng dần (bỏ điểm không mới hơn `last_fix_at`):
 
+0. **Lọc thời gian**: bỏ điểm có `recorded_at` < `started_at` của chuyến (điểm cũ còn trong hàng đợi từ lần chạy trước) hoặc > `now + 2 phút` (đồng hồ điện thoại sai, tránh đóng băng `last_fix_at`).
 1. **Lọc**: bỏ nếu `accuracy_m > 100`.
 2. **Tốc độ**: dùng `coords.speed` (m/s → km/h) nếu có; nếu null thì tính từ khoảng cách/thời gian so với điểm hợp lệ trước đó.
-3. **Chiếu lên tuyến**: tìm đoạn gần nhất trên `route.geometry`, chỉ tìm trong cửa sổ từ chỉ số đã đạt trước đó −20 đến +2000 đoạn (không lùi xa, tránh nhảy sang chiều ngược lại ở đoạn đường song song). Tính `distance_done_m` = tổng `segDistanceM` trước đoạn đó + phần đã đi trên đoạn. `distance_done_m` không giảm.
+3. **Chiếu lên tuyến**: tìm đoạn gần nhất trên `route.geometry`, chỉ tìm trong cửa sổ từ đoạn đã đạt trước đó **−20 đoạn** (không lùi xa, tránh nhảy sang chiều ngược lại ở đoạn đường song song) đến phía trước **giới hạn theo tốc độ hợp lý**: `ahead = max(500 m, Δt·45 m/s + 2·accuracy)` tính từ `distance_done_m` (Δt = giây kể từ `last_fix_at`). Ở điểm đầu tiên (chưa có `last_fix_at`) tìm trên **toàn tuyến**. Tính `distance_done_m` = tổng `segDistanceM` trước đoạn đó + phần đã đi trên đoạn. `distance_done_m` không giảm.
 4. **Lệch tuyến**: khoảng cách tới tuyến > 300 m trong ≥ 3 điểm liên tiếp → `off_route = true`; quay lại < 150 m → `false`. Khi lệch tuyến, ETA vẫn tính theo điểm chiếu gần nhất.
-5. **Đến/rời điểm dừng** (chỉ xét `next_stop_seq`): khoảng cách thẳng tới stop ≤ 300 m → `arrived_at` (nếu chưa có), `current_stop_seq = seq`. Đang ở stop và khoảng cách > 400 m → `departed_at`, `current_stop_seq = null`, `next_stop_seq = seq + 1`. Điểm đầu: `arrived_at = started_at`, `departed_at` khi rời > 400 m. Đến điểm cuối: không tự kết thúc chuyến; trang tài xế gợi ý "Bạn đã đến nơi — Kết thúc chuyến?".
+5. **Đến/rời/bỏ qua điểm dừng** (chỉ xét `next_stop_seq`):
+   - Đến: khoảng cách thẳng tới stop ≤ 300 m **và** vị trí dọc tuyến cách vị trí stop dọc tuyến ≤ 500 m (loại trường hợp chỉ đi ngang qua gần stop trên một đoạn đường khác) → `arrived_at` (nếu chưa có), `current_stop_seq = seq` và **đặt ngay `next_stop_seq = seq + 1`** (`null` nếu là điểm cuối).
+   - Rời: đang ở stop và `khoảng cách − accuracy_m > 400 m` → `departed_at`, `current_stop_seq = null` (sai số GPS lớn không gây rời giả).
+   - Bỏ qua: nếu chưa tới mà `distance_done_m` vượt vị trí dọc tuyến của stop > 1000 m thì chuyển `next_stop_seq` sang điểm sau (stop đó không có `arrived_at`; lặp được cho nhiều stop liên tiếp).
+   - Điểm đầu: `arrived_at = started_at`, `departed_at` khi rời > 400 m. Đến điểm cuối: không tự kết thúc chuyến; trang tài xế gợi ý "Bạn đã đến nơi — Kết thúc chuyến?".
 6. **ETA**:
    - `remaining_s` = tổng `segDurationS` từ vị trí chiếu tới `legEndIndex` của chặng cần tính (tỉ lệ phần còn lại trên đoạn hiện tại).
    - Cộng `planned_dwell_min` của các điểm dừng trung gian chưa tới; nếu đang ở điểm dừng thì cộng phần dwell còn lại `max(0, dwell − thời gian đã nghỉ)`.
-   - `eta = recorded_at + tổng trên`.
-7. Ghi `positions` (cả lô), cập nhật `trip_progress`, `stops`, rồi broadcast payload `trip_progress` + stops đã thay đổi lên `trip:<share_token>`.
+   - `eta = recorded_at` của điểm cuối cùng trong lô + tổng trên.
+7. Ghi các điểm đã chấp nhận, `trip_progress` và các `stops` thay đổi bằng RPC `apply_position_batch` (mục 6), rồi — chỉ khi RPC trả `true` — broadcast snapshot người xem lên `trip:<share_token>` bằng `after()` (mục 3).
 
 Các hàm ở mục này là hàm thuần (không I/O) để unit test.
 
@@ -234,6 +255,8 @@ Các hàm ở mục này là hàm thuần (không I/O) để unit test.
 ## 12. Cấu hình
 
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `MAPBOX_ACCESS_TOKEN` (chỉ server), `OWNER_EMAILS`, `NEXT_PUBLIC_APP_URL`.
+
+Supabase CLI: `supabase/config.jsonc` (`enable_signup = false`, `additional_redirect_urls` gồm `/auth/confirm`), `supabase/templates/magic_link.html`, các migration trong `supabase/migrations/`.
 
 ## 13. Các giai đoạn sau (định hướng, không thuộc MVP)
 
