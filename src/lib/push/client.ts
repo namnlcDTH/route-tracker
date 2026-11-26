@@ -1,5 +1,5 @@
 /** applicationServerKey từ khoá VAPID public (base64url). */
-export function urlBase64ToUint8Array(b64: string): Uint8Array {
+export function urlBase64ToUint8Array(b64: string): Uint8Array<ArrayBuffer> {
   const padded = (b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
   const raw = atob(padded);
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));

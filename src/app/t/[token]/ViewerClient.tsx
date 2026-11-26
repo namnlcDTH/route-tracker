@@ -10,6 +10,7 @@ import { applySnapshot } from '@/lib/viewer/merge';
 import type { ViewerSnapshot } from '@/lib/viewer/snapshot';
 import { stopStatusText } from '@/lib/viewer/timeline';
 import { FinishedSummary } from './FinishedSummary';
+import { NotifyButton } from './NotifyButton';
 
 const POLL_MS = 15_000;
 
@@ -113,6 +114,7 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
         </p>
         {p?.offRoute && <p className="text-amber-700">Xe đang đi khác lộ trình dự kiến</p>}
       </header>
+      <NotifyButton token={token} />
 
       {snap.status === 'active' && p && (
         <dl className="grid grid-cols-2 gap-3 text-sm">
