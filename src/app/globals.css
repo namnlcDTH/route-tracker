@@ -49,3 +49,20 @@ body {
 .btn-secondary { background: #e2e8f0; color: #0f172a; }
 .btn-danger { background: #dc2626; color: #fff; }
 button:disabled { opacity: 0.6; }
+
+.stop-marker {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: #1e293b;
+  color: #fff;
+  font: 600 13px/22px system-ui, sans-serif;
+  text-align: center;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.car-marker {
+  width: 28px;
+  height: 28px;
+}
