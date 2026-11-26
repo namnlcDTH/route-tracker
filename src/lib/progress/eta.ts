@@ -9,14 +9,16 @@ export function computeStopEtas(
   nowIso: string,
 ): Record<number, string> {
   const out: Record<number, string> = {};
-  if (state.nextStopSeq === null) return out;
+  if (state.nextStopSeq === null || state.nextStopSeq < 0) return out;
   const now = Date.parse(nowIso);
+  if (!Number.isFinite(now)) return out;
   const tNow = durationAt(ctx, state.distanceDoneM);
 
   let extraS = 0;
-  if (state.currentStopSeq !== null) {
-    const cur = stops[state.currentStopSeq];
-    const stayedS = cur.arrivedAt ? (now - Date.parse(cur.arrivedAt)) / 1000 : 0;
+  const cur = state.currentStopSeq !== null ? stops[state.currentStopSeq] : undefined;
+  if (cur) {
+    const arrived = cur.arrivedAt ? Date.parse(cur.arrivedAt) : NaN;
+    const stayedS = Number.isFinite(arrived) ? (now - arrived) / 1000 : 0;
     extraS += Math.max(0, cur.plannedDwellMin * 60 - stayedS);
   }
 

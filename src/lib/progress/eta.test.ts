@@ -32,6 +32,30 @@ describe('computeStopEtas', () => {
     expect(secAfter(etas[2], at(3600))).toBeCloseTo((5 * SEG) / 20, 0);
   });
 
+  it('nowIso không hợp lệ → rỗng, không throw', () => {
+    const state = { ...initialProgress(), currentStopSeq: null, nextStopSeq: 1, distanceDoneM: 2 * SEG };
+    expect(computeStopEtas(ctx, makeStops(), state, 'not-a-date')).toEqual({});
+  });
+
+  it('nextStopSeq âm → rỗng', () => {
+    const state = { ...initialProgress(), currentStopSeq: null, nextStopSeq: -1, distanceDoneM: 0 };
+    expect(computeStopEtas(ctx, makeStops(), state, at(0))).toEqual({});
+  });
+
+  it('arrivedAt không parse được → coi như vừa tới, đủ 15 phút dwell', () => {
+    const stops = makeStops();
+    stops[1].arrivedAt = 'garbage';
+    const state = { ...initialProgress(), currentStopSeq: 1, nextStopSeq: 2, distanceDoneM: 5 * SEG };
+    const etas = computeStopEtas(ctx, stops, state, at(500));
+    expect(secAfter(etas[2], at(500))).toBeCloseTo((5 * SEG) / 20 + 15 * 60, 0);
+  });
+
+  it('currentStopSeq trỏ tới điểm không tồn tại → không throw, bỏ qua dwell còn lại', () => {
+    const state = { ...initialProgress(), currentStopSeq: 99, nextStopSeq: 2, distanceDoneM: 5 * SEG };
+    const etas = computeStopEtas(ctx, makeStops(), state, at(500));
+    expect(secAfter(etas[2], at(500))).toBeCloseTo((5 * SEG) / 20, 0);
+  });
+
   it('không còn điểm kế tiếp → rỗng', () => {
     const state = { ...initialProgress(), currentStopSeq: 2, nextStopSeq: null, distanceDoneM: 10 * SEG };
     expect(computeStopEtas(ctx, makeStops(), state, at(9999))).toEqual({});

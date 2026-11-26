@@ -25,6 +25,7 @@ export function makeRouteContext(route: RouteResult): RouteContext {
 export function positionAlong(ctx: RouteContext, distanceM: number): { seg: number; frac: number } {
   const n = ctx.route.segDistanceM.length;
   if (n === 0) return { seg: 0, frac: 0 };
+  if (Number.isNaN(distanceM)) distanceM = 0;
   let lo = 0;
   let hi = n - 1;
   while (lo < hi) {
@@ -33,7 +34,12 @@ export function positionAlong(ctx: RouteContext, distanceM: number): { seg: numb
     else hi = mid - 1;
   }
   const len = ctx.route.segDistanceM[lo];
-  const frac = len > 0 ? Math.min(1, Math.max(0, (distanceM - ctx.cumDist[lo]) / len)) : 0;
+  const frac =
+    len > 0
+      ? Math.min(1, Math.max(0, (distanceM - ctx.cumDist[lo]) / len))
+      : distanceM >= ctx.cumDist[lo + 1]
+        ? 1
+        : 0;
   return { seg: lo, frac };
 }
 
