@@ -16,6 +16,6 @@ export default defineConfig({
     timeout: 120_000,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: { ROUTING_PROVIDER: 'fake', NEXT_PUBLIC_APP_URL: 'http://localhost:3000' },
+    env: { ROUTING_PROVIDER: 'fake', PUSH_PROVIDER: 'fake', NEXT_PUBLIC_APP_URL: 'http://localhost:3000' },
   },
 });
