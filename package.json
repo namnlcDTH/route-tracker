@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "smoke:mapbox": "tsx scripts/smoke-mapbox.ts"
+    "smoke:mapbox": "tsx scripts/smoke-mapbox.ts",
+    "preflight": "tsx scripts/preflight.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
