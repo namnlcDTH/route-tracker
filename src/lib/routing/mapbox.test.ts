@@ -78,7 +78,7 @@ describe('MapboxRoutingProvider', () => {
   });
 
   it('truyền signal timeout cho fetch', async () => {
-    const fetchImpl = vi.fn(async (..._args: unknown[]) => Response.json(fixture));
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json(fixture));
     const p = new MapboxRoutingProvider('tok', fetchImpl as unknown as typeof fetch);
     await p.route([{ lat: 10, lng: 106 }, { lat: 10, lng: 106.03 }]);
     const init = fetchImpl.mock.calls[0][1] as RequestInit;

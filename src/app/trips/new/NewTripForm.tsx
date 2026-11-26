@@ -28,27 +28,32 @@ export function NewTripForm() {
   const parse = async () => {
     setBusy(true);
     setError(null);
-    const res = await fetch('/api/trips/parse', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url }),
-    });
-    const body = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setError(body.message ?? 'Không đọc được link.');
-      return;
+    try {
+      const res = await fetch('/api/trips/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.message ?? 'Không đọc được link.');
+        return;
+      }
+      const stops = body.stops as ParsedStop[];
+      setRows(
+        stops.map((s, i) => ({
+          name: s.name,
+          lat: String(s.lat),
+          lng: String(s.lng),
+          dwell: String(defaultDwell(i, stops.length)),
+        })),
+      );
+      if (!title) setTitle(`${shortName(stops[0].name)} → ${shortName(stops[stops.length - 1].name)}`);
+    } catch {
+      setError('Không đọc được link. Kiểm tra kết nối mạng.');
+    } finally {
+      setBusy(false);
     }
-    const stops = body.stops as ParsedStop[];
-    setRows(
-      stops.map((s, i) => ({
-        name: s.name,
-        lat: String(s.lat),
-        lng: String(s.lng),
-        dwell: String(defaultDwell(i, stops.length)),
-      })),
-    );
-    if (!title) setTitle(`${shortName(stops[0].name)} → ${shortName(stops[stops.length - 1].name)}`);
   };
 
   const update = (i: number, patch: Partial<Row>) =>
@@ -81,18 +86,23 @@ export function NewTripForm() {
         plannedDwellMin: Number.parseInt(r.dwell || '0', 10),
       })),
     };
-    const res = await fetch('/api/trips', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const body = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setError(body.message ?? 'Không tạo được chuyến.');
-      return;
+    try {
+      const res = await fetch('/api/trips', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.message ?? 'Không tạo được chuyến.');
+        return;
+      }
+      router.push(`/trips/${body.id}`);
+    } catch {
+      setError('Không tạo được chuyến. Kiểm tra kết nối mạng.');
+    } finally {
+      setBusy(false);
     }
-    router.push(`/trips/${body.id}`);
   };
 
   return (

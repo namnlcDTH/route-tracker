@@ -19,6 +19,9 @@ export interface TripRow {
   created_at: string;
 }
 
+/** Thông tin chuyến không kèm `route` (jsonb lớn): dùng cho mọi request thường xuyên. */
+export type TripMeta = Omit<TripRow, 'route'>;
+
 export interface StopRow {
   id: string;
   trip_id: string;

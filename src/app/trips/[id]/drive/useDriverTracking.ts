@@ -9,6 +9,7 @@ import { createPositionQueue } from '@/lib/driver/queue';
 import { SAMPLE, shouldRecord, type Fix } from '@/lib/driver/sampler';
 import { flushOnce, type SendOutcome } from '@/lib/driver/sender';
 import { keepScreenOn } from '@/lib/driver/wake-lock';
+import { THRESHOLDS } from '@/lib/progress/types';
 
 export type GeoProblem = null | 'denied' | 'unavailable';
 /** checking: đang xin khoá tab; held: tab này được phép chạy; other-tab: tab khác đang giữ. */
@@ -16,7 +17,7 @@ export type TabLock = 'checking' | 'held' | 'other-tab';
 
 const GEO_OPTS: PositionOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 };
 /** Máy chủ bỏ điểm có sai số > 100 m; bỏ luôn ở máy để fix kém không thành lastFix. */
-const MAX_ACCURACY_M = 100;
+const MAX_ACCURACY_M = THRESHOLDS.maxAccuracyM;
 const TICK_MS = 3_000;
 const FETCH_TIMEOUT_MS = 15_000;
 /** Chờ khoá bao lâu trước khi báo "đang mở ở tab khác" (vẫn tiếp tục chờ). */

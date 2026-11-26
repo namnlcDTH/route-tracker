@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getProgress, getStops, getTripByToken } from '@/lib/db/trips';
+import { getRouteContext, getViewerGeometry } from '@/lib/trips/route-cache';
 import { buildViewerSnapshot } from '@/lib/viewer/snapshot';
 import { ViewerClient } from './ViewerClient';
 
@@ -11,12 +12,13 @@ export default async function ViewerPage({ params }: { params: Promise<{ token: 
   const { token } = await params;
   const trip = await getTripByToken(token);
   if (!trip) notFound();
-  const [stops, progress] = await Promise.all([getStops(trip.id), getProgress(trip.id)]);
-  return (
-    <ViewerClient
-      token={token}
-      geometry={trip.status === 'finished' ? null : trip.route.geometry}
-      initial={buildViewerSnapshot(trip, stops, progress)}
-    />
-  );
+  const finished = trip.status === 'finished';
+  const [stops, progress, ctx, geometry] = await Promise.all([
+    getStops(trip.id),
+    getProgress(trip.id),
+    trip.status === 'active' ? getRouteContext(trip.id) : null,
+    // Gửi bản đã đơn giản hoá (~15 m, giữ điểm dừng) thay vì toàn bộ geometry
+    finished ? null : getViewerGeometry(trip.id),
+  ]);
+  return <ViewerClient token={token} geometry={geometry} initial={buildViewerSnapshot(trip, stops, progress, ctx)} />;
 }

@@ -5,6 +5,10 @@ export const publicEnv = {
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
 };
 
+if (typeof window === 'undefined' && process.env.NODE_ENV === 'production' && !process.env.NEXT_PUBLIC_APP_URL) {
+  console.error('[env] Thiếu NEXT_PUBLIC_APP_URL ở production — link chia sẻ sẽ trỏ về http://localhost:3000. Hãy đặt biến này trên Vercel.');
+}
+
 export function requireServerEnv(name: 'SUPABASE_SERVICE_ROLE_KEY' | 'MAPBOX_ACCESS_TOKEN'): string {
   const value = process.env[name];
   if (!value) throw new Error(`Thiếu biến môi trường ${name}`);
