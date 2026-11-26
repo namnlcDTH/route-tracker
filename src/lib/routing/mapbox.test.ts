@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import fixture from './__fixtures__/mapbox-3stops.json';
-import { buildRouteResult, MapboxRoutingProvider, toKmh, type MapboxDirectionsResponse } from './mapbox';
+import { buildRouteResult, MapboxRoutingProvider, ROUTE_TIMEOUT_MS, toKmh, type MapboxDirectionsResponse } from './mapbox';
 import { RoutingError } from './types';
 import { stopRouteIndices } from './stop-index';
 
@@ -30,6 +30,18 @@ describe('buildRouteResult', () => {
 
   it('code khác Ok → RoutingError', () => {
     expect(() => buildRouteResult({ code: 'NoRoute', message: 'No route found' })).toThrow(RoutingError);
+  });
+
+  it('leg không có đoạn nào → legEndIndex lặp giá trị trước', () => {
+    const z = structuredClone(res);
+    z.routes![0].legs.splice(1, 0, { annotation: { distance: [], duration: [], maxspeed: [] } });
+    expect(buildRouteResult(z).legEndIndex).toEqual([2, 2, 3]);
+  });
+
+  it('thiếu legs → RoutingError', () => {
+    const z = structuredClone(res) as unknown as { routes: Record<string, unknown>[] };
+    delete z.routes[0].legs;
+    expect(() => buildRouteResult(z as unknown as MapboxDirectionsResponse)).toThrow(RoutingError);
   });
 
   it('số annotation không khớp geometry → RoutingError', () => {
@@ -63,6 +75,49 @@ describe('MapboxRoutingProvider', () => {
     expect(url.searchParams.get('overview')).toBe('full');
     expect(url.searchParams.get('annotations')).toBe('maxspeed,duration,distance');
     expect(url.searchParams.get('access_token')).toBe('tok');
+  });
+
+  it('truyền signal timeout cho fetch', async () => {
+    const fetchImpl = vi.fn(async (..._args: unknown[]) => Response.json(fixture));
+    const p = new MapboxRoutingProvider('tok', fetchImpl as unknown as typeof fetch);
+    await p.route([{ lat: 10, lng: 106 }, { lat: 10, lng: 106.03 }]);
+    const init = fetchImpl.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(ROUTE_TIMEOUT_MS).toBe(10_000);
+  });
+
+  it('res.ok nhưng body không phải JSON → RoutingError', async () => {
+    const fetchImpl = vi.fn(async () => new Response('<html>oops</html>', { status: 200 }));
+    const p = new MapboxRoutingProvider('tok', fetchImpl as unknown as typeof fetch);
+    await expect(p.route([{ lat: 10, lng: 106 }, { lat: 10, lng: 107 }])).rejects.toThrow(RoutingError);
+  });
+
+  it.each([['null'], ['[]'], ['"str"']])('body JSON %s → RoutingError', async (body) => {
+    const fetchImpl = vi.fn(async () => new Response(body, { status: 200 }));
+    const p = new MapboxRoutingProvider('tok', fetchImpl as unknown as typeof fetch);
+    await expect(p.route([{ lat: 10, lng: 106 }, { lat: 10, lng: 107 }])).rejects.toThrow(RoutingError);
+  });
+
+  it('message không phải string bị bỏ qua, message dài bị cắt 200 ký tự', async () => {
+    const f1 = vi.fn(async () => Response.json({ message: { a: 1 } }, { status: 500 }));
+    const p1 = new MapboxRoutingProvider('tok', f1 as unknown as typeof fetch);
+    await expect(p1.route([{ lat: 10, lng: 106 }, { lat: 10, lng: 107 }])).rejects.toThrow('Mapbox HTTP 500');
+    const f2 = vi.fn(async () => Response.json({ message: 'x'.repeat(500) }, { status: 500 }));
+    const p2 = new MapboxRoutingProvider('tok', f2 as unknown as typeof fetch);
+    await expect(p2.route([{ lat: 10, lng: 106 }, { lat: 10, lng: 107 }])).rejects.toSatisfy(
+      (e: Error) => e.message.length === 200,
+    );
+  });
+
+  it('fetch lỗi không làm lộ token', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('failed https://api.mapbox.com/x?access_token=tok');
+    });
+    const p = new MapboxRoutingProvider('tok', fetchImpl as unknown as typeof fetch);
+    const err = await p.route([{ lat: 10, lng: 106 }, { lat: 10, lng: 107 }]).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(RoutingError);
+    expect((err as Error).message).not.toContain('tok');
+    expect((err as Error).message).not.toContain('access_token');
   });
 
   it('HTTP lỗi → RoutingError', async () => {

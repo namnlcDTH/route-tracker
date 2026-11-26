@@ -23,6 +23,12 @@ export interface MapboxDirectionsResponse {
   }[];
 }
 
+export const ROUTE_TIMEOUT_MS = 10_000;
+
+function safeMessage(m: unknown): string | undefined {
+  return typeof m === 'string' && m ? m.slice(0, 200) : undefined;
+}
+
 export function toKmh(m: MapboxMaxspeed | undefined): number | null {
   if (!m || m.unknown || m.none || typeof m.speed !== 'number') return null;
   return m.unit === 'mph' ? Math.round(m.speed * 1.609344) : m.speed;
@@ -30,7 +36,7 @@ export function toKmh(m: MapboxMaxspeed | undefined): number | null {
 
 export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
   if (res.code !== 'Ok' || !res.routes?.length) {
-    throw new RoutingError(res.message ?? `Mapbox trả về ${res.code}`);
+    throw new RoutingError(safeMessage(res.message) ?? `Mapbox trả về ${String(res.code)}`);
   }
   const route = res.routes[0];
   const segDistanceM: number[] = [];
@@ -38,7 +44,7 @@ export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
   const segMaxspeedKmh: (number | null)[] = [];
   const legEndIndex: number[] = [];
 
-  for (const leg of route.legs) {
+  for (const leg of route.legs ?? []) {
     const a = leg.annotation;
     if (!a || a.distance.length !== a.duration.length) throw new RoutingError('Mapbox thiếu annotation');
     segDistanceM.push(...a.distance);
@@ -80,12 +86,18 @@ export class MapboxRoutingProvider implements RoutingProvider {
     });
     let res: Response;
     try {
-      res = await this.fetchImpl(`https://api.mapbox.com/directions/v5/mapbox/driving/${coords}?${qs}`);
+      res = await this.fetchImpl(`https://api.mapbox.com/directions/v5/mapbox/driving/${coords}?${qs}`, {
+        signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS),
+      });
     } catch {
       throw new RoutingError('Không kết nối được Mapbox');
     }
-    const json = (await res.json().catch(() => ({ code: 'InvalidResponse' }))) as MapboxDirectionsResponse;
-    if (!res.ok) throw new RoutingError(json.message ?? `Mapbox HTTP ${res.status}`);
+    const parsed: unknown = await res.json().catch(() => ({ code: 'InvalidResponse' }));
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new RoutingError('Mapbox trả về dữ liệu không hợp lệ');
+    }
+    const json = parsed as MapboxDirectionsResponse;
+    if (!res.ok) throw new RoutingError(safeMessage(json.message) ?? `Mapbox HTTP ${res.status}`);
     return buildRouteResult(json);
   }
 }
