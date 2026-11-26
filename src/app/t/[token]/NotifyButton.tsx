@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { isIos, urlBase64ToUint8Array } from '@/lib/push/client';
+import { isIos, sameKey, urlBase64ToUint8Array } from '@/lib/push/client';
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
 const SW_SCOPE = '/t/';
 
-type State = 'checking' | 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on' | 'busy';
+type State = 'checking' | 'finished' | 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on' | 'busy';
 
 function isStandalone(): boolean {
   return (
@@ -16,7 +16,17 @@ function isStandalone(): boolean {
 }
 
 function pushSupported(): boolean {
-  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && VAPID_PUBLIC_KEY !== '';
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+const appKey = () => urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+
+function postSub(token: string, sub: PushSubscription): Promise<Response> {
+  return fetch(`/api/t/${token}/push`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sub.toJSON()),
+  });
 }
 
 async function apiError(r: Response, fallback: string): Promise<Error> {
@@ -31,6 +41,10 @@ export function NotifyButton({ token }: { token: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      if (VAPID_PUBLIC_KEY === '') {
+        if (!cancelled) setState('unsupported');
+        return;
+      }
       if (!pushSupported()) {
         const ios = isIos(navigator.userAgent, navigator.platform, navigator.maxTouchPoints);
         if (!cancelled) setState(ios && !isStandalone() ? 'ios-install' : 'unsupported');
@@ -40,14 +54,29 @@ export function NotifyButton({ token }: { token: string }) {
         if (!cancelled) setState('denied');
         return;
       }
+      if (Notification.permission !== 'granted') {
+        if (!cancelled) setState('off');
+        return;
+      }
       const reg = await navigator.serviceWorker.getRegistration(SW_SCOPE);
-      const sub = await reg?.pushManager.getSubscription();
-      if (!cancelled) setState(sub ? 'on' : 'off');
+      let sub = (await reg?.pushManager.getSubscription()) ?? null;
+      if (sub && !sameKey(sub.options.applicationServerKey, appKey())) {
+        await sub.unsubscribe().catch(() => undefined);
+        sub = null;
+      }
+      if (!sub) {
+        if (!cancelled) setState('off');
+        return;
+      }
+      // Một đăng ký trình duyệt dùng chung cho mọi chuyến: đồng bộ lại cho chuyến này.
+      const r = await postSub(token, sub);
+      if (cancelled) return;
+      setState(r.status === 201 ? 'on' : r.status === 409 ? 'finished' : 'off');
     })().catch(() => !cancelled && setState('off'));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [token]);
 
   const enable = async () => {
     setError(null);
@@ -61,21 +90,15 @@ export function NotifyButton({ token }: { token: string }) {
       }
       const reg = await navigator.serviceWorker.register('/sw.js', { scope: SW_SCOPE });
       await navigator.serviceWorker.ready;
-      const sub =
-        (await reg.pushManager.getSubscription()) ??
-        (await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-        }));
-      const r = await fetch(`/api/t/${token}/push`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sub.toJSON()),
-      });
-      if (!r.ok) {
-        await sub.unsubscribe().catch(() => undefined);
-        throw await apiError(r, 'Không bật được thông báo.');
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && !sameKey(sub.options.applicationServerKey, appKey())) {
+        await sub.unsubscribe();
+        sub = null;
       }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey() });
+      const r = await postSub(token, sub);
+      // Không huỷ đăng ký trình duyệt khi lỗi: có thể đang dùng cho chuyến khác.
+      if (!r.ok) throw await apiError(r, 'Không bật được thông báo.');
       setState('on');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không bật được thông báo.');
@@ -90,12 +113,13 @@ export function NotifyButton({ token }: { token: string }) {
       const reg = await navigator.serviceWorker.getRegistration(SW_SCOPE);
       const sub = await reg?.pushManager.getSubscription();
       if (sub) {
-        await fetch(`/api/t/${token}/push`, {
+        // Chỉ xoá dòng của chuyến này; đăng ký trình duyệt có thể đang dùng cho chuyến khác.
+        const r = await fetch(`/api/t/${token}/push`, {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ endpoint: sub.endpoint }),
         });
-        await sub.unsubscribe();
+        if (!r.ok) throw new Error('delete failed');
       }
       setState('off');
     } catch {
@@ -104,7 +128,7 @@ export function NotifyButton({ token }: { token: string }) {
     }
   };
 
-  if (state === 'checking') return null;
+  if (state === 'checking' || state === 'finished') return null;
   if (state === 'unsupported') return <p className="text-sm text-slate-500">Trình duyệt này không hỗ trợ thông báo.</p>;
   if (state === 'ios-install')
     return (
