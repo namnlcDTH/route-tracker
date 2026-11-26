@@ -20,7 +20,7 @@ npx supabase migration up --local   # lần đầu hoặc khi muốn làm sạch
 npx supabase status -o env          # lấy URL và các key
 ```
 
-- `--agent no` tắt chế độ agent của Supabase CLI (không hỏi/không in định dạng dành cho AI agent), để lệnh chạy ổn định, không tương tác.
+- Supabase CLI 3.4 tự nhận biết khi được chạy bởi một coding agent và khi đó chỉ khởi động container database. `--agent no` tắt cơ chế nhận biết này để mọi service (Auth, Realtime, Studio, Mailpit…) đều được khởi động.
 - Sao chép `.env.example` thành `.env.local`, điền `NEXT_PUBLIC_SUPABASE_ANON_KEY` (ANON_KEY), `SUPABASE_SERVICE_ROLE_KEY` (SERVICE_ROLE_KEY) từ lệnh `status`, `MAPBOX_ACCESS_TOKEN` (hoặc đặt `ROUTING_PROVIDER` để dùng nhà cung cấp giả khi dev), và `OWNER_EMAILS` là email chủ xe.
 - Tạo tài khoản owner: `npx tsx scripts/create-owner.ts <email>`
 - Chạy app: `npm run dev` rồi mở http://localhost:3000, đăng nhập bằng email owner. Email magic link xuất hiện trong Mailpit: http://127.0.0.1:54324
@@ -31,38 +31,11 @@ npx supabase status -o env          # lấy URL và các key
 - `npm run e2e` — Playwright, luồng trọn chuyến với routing giả và định vị giả lập (cần Supabase local đang chạy, dev server cổng 3000)
 - `npm run smoke:mapbox` — gọi thật Mapbox Directions để kiểm tra token
 
-## Triển khai production (runbook)
+## Triển khai production
 
-### 1. Supabase (project hosted)
-
-1. Tạo project, region `ap-southeast-1` (Singapore).
-2. `npx supabase link --project-ref <ref>` rồi `npx supabase db push`.
-3. Authentication:
-   - URL Configuration: Site URL là domain production; thêm Redirect URL `<prod>/auth/confirm`.
-   - Tắt đăng ký tự do (Sign-ups disabled) — chỉ owner được tạo bằng script.
-   - Email Templates → Magic Link: dán nội dung `supabase/templates/magic_link.html`.
-   - Nên cấu hình custom SMTP (SMTP mặc định giới hạn rất thấp và dễ vào spam).
-4. Realtime: cho phép public channels (người xem link chia sẻ nhận broadcast không cần đăng nhập).
-5. Tạo owner: đặt biến môi trường production (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OWNER_EMAILS`) trong shell rồi chạy `npx tsx scripts/create-owner.ts <email>`.
-
-### 2. Mapbox
-
-Tạo access token riêng cho production, chỉ cấp scope Directions, dùng ở server (không bao giờ đặt `NEXT_PUBLIC_`). Bật usage alert trong tài khoản Mapbox để tránh phát sinh chi phí ngoài ý muốn.
-
-### 3. Vercel
-
-Biến môi trường (Production):
-
-| Biến | Ghi chú |
-| --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | URL project Supabase |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key |
-| `SUPABASE_SERVICE_ROLE_KEY` | chỉ server, tuyệt đối không lộ ra client |
-| `MAPBOX_ACCESS_TOKEN` | token server-only ở mục 2 |
-| `OWNER_EMAILS` | danh sách email owner, phân tách bằng dấu phẩy |
-| `NEXT_PUBLIC_APP_URL` | domain production, dùng tạo link chia sẻ (thiếu sẽ có `console.error` khi khởi động) |
-
-Không đặt `ROUTING_PROVIDER` ở production. Region function là `sin1` (khai báo trong `vercel.json`), gần Supabase Singapore.
+Hướng dẫn từng bước (Supabase, Vercel, Mapbox, SMTP, Web Push, rollback, xử lý sự cố) nằm ở [docs/deploy.md](docs/deploy.md).
+Tóm tắt: tạo project Supabase (Singapore) rồi `npx supabase db push`, cấu hình Auth (tắt đăng ký, template Magic Link) và tạo owner bằng `scripts/create-owner.ts`.
+Sau đó import repo vào Vercel (production từ `master`), đặt biến môi trường theo `.env.example` và kiểm tra bằng checklist trong tài liệu.
 
 ## Checklist thử trên thiết bị thật
 
