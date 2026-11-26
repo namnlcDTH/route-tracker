@@ -1,0 +1,91 @@
+import type { LatLng, LngLat } from '@/lib/types';
+import { RoutingError, type RouteResult, type RoutingProvider } from './types';
+
+interface MapboxMaxspeed {
+  speed?: number;
+  unit?: 'km/h' | 'mph';
+  unknown?: boolean;
+  none?: boolean;
+}
+
+interface MapboxLeg {
+  annotation?: { distance: number[]; duration: number[]; maxspeed?: MapboxMaxspeed[] };
+}
+
+export interface MapboxDirectionsResponse {
+  code: string;
+  message?: string;
+  routes?: {
+    distance: number;
+    duration: number;
+    geometry: { coordinates: LngLat[] };
+    legs: MapboxLeg[];
+  }[];
+}
+
+export function toKmh(m: MapboxMaxspeed | undefined): number | null {
+  if (!m || m.unknown || m.none || typeof m.speed !== 'number') return null;
+  return m.unit === 'mph' ? Math.round(m.speed * 1.609344) : m.speed;
+}
+
+export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
+  if (res.code !== 'Ok' || !res.routes?.length) {
+    throw new RoutingError(res.message ?? `Mapbox trả về ${res.code}`);
+  }
+  const route = res.routes[0];
+  const segDistanceM: number[] = [];
+  const segDurationS: number[] = [];
+  const segMaxspeedKmh: (number | null)[] = [];
+  const legEndIndex: number[] = [];
+
+  for (const leg of route.legs) {
+    const a = leg.annotation;
+    if (!a || a.distance.length !== a.duration.length) throw new RoutingError('Mapbox thiếu annotation');
+    segDistanceM.push(...a.distance);
+    segDurationS.push(...a.duration);
+    for (let i = 0; i < a.distance.length; i++) segMaxspeedKmh.push(toKmh(a.maxspeed?.[i]));
+    legEndIndex.push(segDistanceM.length);
+  }
+
+  const geometry = route.geometry.coordinates;
+  if (geometry.length !== segDistanceM.length + 1) {
+    throw new RoutingError(
+      `Số toạ độ (${geometry.length}) không khớp số đoạn annotation (${segDistanceM.length})`,
+    );
+  }
+  return {
+    geometry,
+    segDistanceM,
+    segDurationS,
+    segMaxspeedKmh,
+    legEndIndex,
+    totalDistanceM: route.distance,
+    totalDurationS: route.duration,
+  };
+}
+
+export class MapboxRoutingProvider implements RoutingProvider {
+  constructor(
+    private readonly token: string,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  async route(stops: LatLng[]): Promise<RouteResult> {
+    const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
+    const qs = new URLSearchParams({
+      geometries: 'geojson',
+      overview: 'full',
+      annotations: 'maxspeed,duration,distance',
+      access_token: this.token,
+    });
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`https://api.mapbox.com/directions/v5/mapbox/driving/${coords}?${qs}`);
+    } catch {
+      throw new RoutingError('Không kết nối được Mapbox');
+    }
+    const json = (await res.json().catch(() => ({ code: 'InvalidResponse' }))) as MapboxDirectionsResponse;
+    if (!res.ok) throw new RoutingError(json.message ?? `Mapbox HTTP ${res.status}`);
+    return buildRouteResult(json);
+  }
+}
