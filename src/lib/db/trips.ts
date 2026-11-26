@@ -56,14 +56,19 @@ export async function insertTrip(trip: NewTripRow, stops: NewStopRow[]): Promise
     .from('stops')
     .insert(stops.map((s) => ({ ...s, trip_id: created.id })));
   if (error) {
-    await db().from('trips').delete().eq('id', created.id);
-    throw new Error(error.message);
+    const cleanup = await db().from('trips').delete().eq('id', created.id);
+    throw new Error(
+      cleanup.error ? `${error.message} (cleanup of trip ${created.id} also failed: ${cleanup.error.message})` : error.message,
+    );
   }
   return created.id;
 }
 
 /** planned → active. Trả false nếu chuyến không còn ở trạng thái planned. */
 export async function markTripStarted(tripId: string, startedAt: string, progress: ProgressRow): Promise<boolean> {
+  // Khởi tạo trước, lật trạng thái sau cùng: lỗi giữa chừng không để lại chuyến "active" chưa khởi tạo.
+  must(await db().from('stops').update({ arrived_at: startedAt }).eq('trip_id', tripId).eq('seq', 0));
+  must(await db().from('trip_progress').upsert(progress));
   const updated = must<{ id: string }[]>(
     await db()
       .from('trips')
@@ -72,15 +77,12 @@ export async function markTripStarted(tripId: string, startedAt: string, progres
       .eq('status', 'planned')
       .select('id'),
   );
-  if (!updated?.length) return false;
-  must(await db().from('stops').update({ arrived_at: startedAt }).eq('trip_id', tripId).eq('seq', 0));
-  must(await db().from('trip_progress').upsert(progress));
-  return true;
+  return !!updated?.length;
 }
 
 /** active → finished, xoá toàn bộ positions. Trả false nếu chuyến không đang chạy. */
 export async function markTripFinished(tripId: string, finishedAt: string): Promise<boolean> {
-  const updated = must<{ id: string }[]>(
+  must(
     await db()
       .from('trips')
       .update({ status: 'finished', finished_at: finishedAt })
@@ -88,7 +90,11 @@ export async function markTripFinished(tripId: string, finishedAt: string): Prom
       .eq('status', 'active')
       .select('id'),
   );
-  if (!updated?.length) return false;
+  // Retry-safe: xoá positions bất cứ khi nào chuyến đã finished (kể cả khi đã finished từ lần gọi trước).
+  const trip = must<{ status: string } | null>(
+    await db().from('trips').select('status').eq('id', tripId).maybeSingle(),
+  );
+  if (trip?.status !== 'finished') return false;
   must(await db().from('positions').delete().eq('trip_id', tripId));
   return true;
 }
@@ -102,7 +108,11 @@ export async function saveBatch(
   progress: ProgressRow,
   changedStops: Pick<StopRow, 'id' | 'arrived_at' | 'departed_at'>[],
 ): Promise<void> {
-  if (positions.length) must(await db().from('positions').insert(positions));
+  if (positions.length) {
+    must(
+      await db().from('positions').upsert(positions, { onConflict: 'trip_id,recorded_at', ignoreDuplicates: true }),
+    );
+  }
   must(await db().from('trip_progress').upsert(progress));
   for (const s of changedStops) {
     must(await db().from('stops').update({ arrived_at: s.arrived_at, departed_at: s.departed_at }).eq('id', s.id));
