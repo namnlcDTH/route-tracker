@@ -42,7 +42,7 @@ function defaultDeps(): NotifyDeps {
   };
 }
 
-/** Gửi từng sự kiện một lần duy nhất (nhờ nhật ký) cho mọi đăng ký của chuyến. Không bao giờ ném lỗi. */
+/** Gửi từng sự kiện một lần duy nhất (nhờ nhật ký) cho mọi đăng ký của chuyến; best-effort, không thử lại. Không bao giờ ném lỗi. */
 export async function notifyTripWith(d: NotifyDeps, trip: NotifyTrip, events: TripEvent[]): Promise<void> {
   if (events.length === 0) return;
   const sender = d.sender;
@@ -50,12 +50,13 @@ export async function notifyTripWith(d: NotifyDeps, trip: NotifyTrip, events: Tr
     console.warn('[push] Chưa cấu hình VAPID, bỏ qua thông báo');
     return;
   }
-  try {
-    let names: string[] | null = null;
-    for (const e of events) {
-      if (!(await d.claimEvent(trip.id, e.key))) continue;
+  let names: string[] | null = null;
+  for (const e of events) {
+    try {
+      // Không có người nhận thì không ghi nhật ký: lô/đăng ký sau vẫn còn có thể gửi sự kiện này.
       const subs = await d.listSubscriptions(trip.id);
       if (subs.length === 0) continue;
+      if (!(await d.claimEvent(trip.id, e.key))) continue;
       names ??= await d.stopNames(trip.id);
       const msg = buildMessage(e, {
         tripId: trip.id,
@@ -69,9 +70,9 @@ export async function notifyTripWith(d: NotifyDeps, trip: NotifyTrip, events: Tr
           if ((await sender.send(s, payload)) === 'gone') await d.deleteSubscriptionById(s.id);
         }),
       );
+    } catch (err) {
+      console.error(`[push] Gửi sự kiện ${e.key} thất bại`, err);
     }
-  } catch (err) {
-    console.error('[push] Gửi thông báo thất bại', err);
   }
 }
 
@@ -85,10 +86,15 @@ export async function notifyTripStartedWith(d: NotifyDeps, trip: NotifyTrip, sta
   }
 }
 
-/** Gửi "kết thúc" nếu chưa báo "đến nơi", sau đó xoá mọi đăng ký của chuyến. */
+/** Gửi "đến nơi" (nếu điểm cuối đã có arrivedAt; nhật ký chặn trùng) hoặc "kết thúc", sau đó xoá mọi đăng ký. */
 export async function notifyTripFinishedWith(d: NotifyDeps, trip: NotifyTrip, finishedAt: string): Promise<void> {
   try {
-    if (!(await d.hasEvent(trip.id, 'arrive_final'))) {
+    // Quyết định theo trạng thái CSDL (không theo nhật ký) để không lệch với lô vị trí đang xử lý song song.
+    const stops = await d.getStops(trip.id);
+    const final = stops.length > 0 ? stops.reduce((m, s) => (s.seq > m.seq ? s : m)) : null;
+    if (final?.arrivedAt) {
+      await notifyTripWith(d, trip, [{ type: 'arrive_final', key: 'arrive_final', at: final.arrivedAt }]);
+    } else {
       await notifyTripWith(d, trip, [{ type: 'finish', key: 'finish', at: finishedAt }]);
     }
     await d.deleteTripSubscriptions(trip.id);

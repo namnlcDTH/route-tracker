@@ -83,6 +83,33 @@ describe('notifyTripWith', () => {
     spy.mockRestore();
   });
 
+  it('không có người nhận → không ghi nhật ký; lần sau có người nhận vẫn gửi', async () => {
+    const subs = [{ id: 's1', endpoint: 'https://fcm.googleapis.com/1', p256dh: 'p', auth: 'a' }];
+    let list: typeof subs = [];
+    const dd = deps({ listSubscriptions: vi.fn(async () => list) });
+    await notifyTripWith(dd, trip, [arrive1]);
+    expect(dd.claimEvent).not.toHaveBeenCalled();
+    list = subs;
+    await notifyTripWith(dd, trip, [arrive1]);
+    expect(dd.sender.sent).toHaveLength(1);
+  });
+
+  it('claimEvent ném lỗi ở sự kiện 1 vẫn gửi sự kiện 2', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const base = deps();
+    const dd = deps({
+      claimEvent: vi.fn(async (_t: string, key: string) => {
+        if (key === 'arrive:1') throw new Error('db');
+        return base.claimEvent(_t, key);
+      }),
+    });
+    const arrive2: TripEvent = { type: 'arrive', key: 'arrive:2', seq: 2, at: AT };
+    await notifyTripWith(dd, trip, [arrive1, arrive2]);
+    expect(dd.sender.sent).toHaveLength(2);
+    expect(JSON.parse(dd.sender.sent[0].payload).body).toContain('C');
+    spy.mockRestore();
+  });
+
   it('danh sách rỗng → không làm gì', async () => {
     await notifyTripWith(d, trip, []);
     expect(d.claimEvent).not.toHaveBeenCalled();
@@ -99,15 +126,25 @@ describe('notifyTripStartedWith', () => {
 });
 
 describe('notifyTripFinishedWith', () => {
-  it('chưa báo đến nơi → gửi finish, rồi xoá đăng ký', async () => {
+  it('điểm cuối chưa đến → gửi finish, rồi xoá đăng ký', async () => {
     const d = deps();
     await notifyTripFinishedWith(d, trip, AT);
     expect(JSON.parse(d.sender.sent[0].payload).body).toBe('Chuyến đi đã kết thúc lúc 08:30.');
     expect(d.deletedTrips).toEqual(['trip-1']);
   });
 
-  it('đã báo đến nơi → không gửi finish, vẫn xoá đăng ký', async () => {
-    const d = deps();
+  it('điểm cuối đã đến nhưng chưa có nhật ký (lô vị trí chưa gửi kịp) → gửi arrive_final', async () => {
+    const withArrived = stops.map((s) => (s.seq === 2 ? { ...s, arrivedAt: AT } : s));
+    const d = deps({ getStops: vi.fn(async () => withArrived) });
+    await notifyTripFinishedWith(d, trip, AT);
+    expect(d.sender.sent).toHaveLength(2);
+    expect(d.claimEvent).toHaveBeenCalledWith('trip-1', 'arrive_final');
+    expect(d.deletedTrips).toEqual(['trip-1']);
+  });
+
+  it('đã báo đến nơi (nhật ký) → không gửi lại, vẫn xoá đăng ký', async () => {
+    const withArrived = stops.map((s) => (s.seq === 2 ? { ...s, arrivedAt: AT } : s));
+    const d = deps({ getStops: vi.fn(async () => withArrived) });
     await notifyTripWith(d, trip, [{ type: 'arrive_final', key: 'arrive_final', at: AT }]);
     d.sender.sent.length = 0;
     await notifyTripFinishedWith(d, trip, AT);
