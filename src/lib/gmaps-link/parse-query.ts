@@ -1,7 +1,7 @@
 import type { ParsedStop } from '@/lib/types';
 import { decodeGeocodeEntry } from './protobuf-geocode';
 import { parseLatLngName } from './latlng-name';
-import { fail, type ParseResult } from './types';
+import { fail, MAX_STOPS, type ParseResult } from './types';
 
 /** Đọc tham số thô (không đổi '+' thành khoảng trắng – base64 có thể chứa '+'). */
 function readRawParam(search: string, key: string): string | null {
@@ -25,10 +25,11 @@ export function parseQueryUrl(url: URL): ParseResult {
   if (!saddr || !daddr) return fail('UNSUPPORTED_FORMAT');
 
   const names = [saddr, ...daddr.split(/\s+to:/)].map((s) => s.trim()).filter(Boolean);
+  if (names.length > MAX_STOPS) return fail('TOO_MANY_STOPS');
   const rawGeocode = readRawParam(url.search, 'geocode');
   const codes = rawGeocode === null ? [] : rawGeocode.split(';');
 
-  if (rawGeocode !== null && codes.length !== names.length) {
+  if (rawGeocode !== null && names.some((n) => !parseLatLngName(n)) && codes.length !== names.length) {
     return fail('UNRESOLVED_STOPS', names.filter((n) => !parseLatLngName(n)));
   }
 

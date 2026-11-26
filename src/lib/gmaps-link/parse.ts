@@ -1,10 +1,9 @@
 import { parsePathUrl } from './parse-path';
 import { parseQueryUrl } from './parse-query';
-import { fail, type ParseResult } from './types';
+import { fail, MAX_STOPS, MIN_STOPS, type ParseResult } from './types';
 
 export const GOOGLE_HOSTS = new Set(['maps.google.com', 'www.google.com', 'google.com']);
-export const MIN_STOPS = 2;
-export const MAX_STOPS = 25;
+export { MAX_STOPS, MIN_STOPS };
 
 export function parseExpandedUrl(input: string): ParseResult {
   let url: URL;

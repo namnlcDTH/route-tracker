@@ -8,6 +8,9 @@ export type ParseErrorCode =
   | 'TOO_FEW_STOPS'
   | 'TOO_MANY_STOPS';
 
+export const MIN_STOPS = 2;
+export const MAX_STOPS = 25;
+
 export interface ParseError {
   code: ParseErrorCode;
   /** Tên các điểm không có toạ độ (chỉ với UNRESOLVED_STOPS) */

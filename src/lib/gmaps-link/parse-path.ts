@@ -1,5 +1,5 @@
 import { parseLatLngName } from './latlng-name';
-import { fail, type ParseResult } from './types';
+import { fail, MAX_STOPS, type ParseResult } from './types';
 
 export function parsePathUrl(url: URL): ParseResult {
   const parts = url.pathname.split('/');
@@ -12,7 +12,7 @@ export function parsePathUrl(url: URL): ParseResult {
     if (seg.startsWith('@')) continue;
     if (seg.startsWith('data=')) {
       data = seg;
-      continue;
+      break;
     }
     let name: string;
     try {
@@ -23,12 +23,16 @@ export function parsePathUrl(url: URL): ParseResult {
     if (name) names.push(name);
   }
 
+  if (names.length > MAX_STOPS) return fail('TOO_MANY_STOPS');
+
   const coords = [...data.matchAll(/!1d(-?\d+(?:\.\d+)?)!2d(-?\d+(?:\.\d+)?)/g)].map((m) => ({
     lng: Number(m[1]),
     lat: Number(m[2]),
   }));
   const needCoords = names.filter((n) => !parseLatLngName(n));
-  if (coords.length !== needCoords.length) return fail('UNRESOLVED_STOPS', needCoords);
+  if (coords.length !== needCoords.length) {
+    return needCoords.length ? fail('UNRESOLVED_STOPS', needCoords) : fail('UNSUPPORTED_FORMAT');
+  }
 
   let k = 0;
   const stops = names.map((name) => {
