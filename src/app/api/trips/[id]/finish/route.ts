@@ -1,0 +1,20 @@
+import { guardOwnedTrip } from '@/lib/auth/trip-guard';
+import { markTripFinished } from '@/lib/db/trips';
+import { errorJson, json } from '@/lib/http';
+import { publishSnapshot } from '@/lib/trips/publish';
+
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const g = await guardOwnedTrip(id);
+  if (!g.ok) return g.response;
+  // Gọi lại khi đã finished vẫn hợp lệ: markTripFinished dọn positions còn sót (retry-safe).
+  if (g.trip.status === 'planned') return errorJson(409, 'Chuyến chưa bắt đầu.');
+
+  const now = new Date().toISOString();
+  const finished = await markTripFinished(id, now);
+  if (!finished) return errorJson(409, 'Chuyến chưa bắt đầu.');
+
+  const finishedAt = g.trip.finished_at ?? now;
+  await publishSnapshot({ ...g.trip, status: 'finished', finished_at: finishedAt });
+  return json({ ok: true, finishedAt });
+}
