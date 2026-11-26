@@ -1,5 +1,6 @@
 import type { LatLng, LngLat } from '@/lib/types';
-import { RoutingError, type RouteResult, type RoutingProvider } from './types';
+import { legRoadClasses, type MapboxStep } from './road-class';
+import { RoutingError, type RoadClass, type RouteResult, type RoutingProvider } from './types';
 
 interface MapboxMaxspeed {
   speed?: number;
@@ -10,6 +11,7 @@ interface MapboxMaxspeed {
 
 interface MapboxLeg {
   annotation?: { distance: number[]; duration: number[]; maxspeed?: MapboxMaxspeed[] };
+  steps?: MapboxStep[];
 }
 
 export interface MapboxDirectionsResponse {
@@ -43,6 +45,8 @@ export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
   const segDurationS: number[] = [];
   const segMaxspeedKmh: (number | null)[] = [];
   const legEndIndex: number[] = [];
+  const segRoadClass: (RoadClass | null)[] = [];
+  const hasSteps = (route.legs ?? []).some((l) => Array.isArray(l.steps));
 
   for (const leg of route.legs ?? []) {
     const a = leg.annotation;
@@ -50,6 +54,7 @@ export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
     segDistanceM.push(...a.distance);
     segDurationS.push(...a.duration);
     for (let i = 0; i < a.distance.length; i++) segMaxspeedKmh.push(toKmh(a.maxspeed?.[i]));
+    segRoadClass.push(...legRoadClasses(leg.steps, a.distance.length));
     legEndIndex.push(segDistanceM.length);
   }
 
@@ -67,6 +72,7 @@ export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
     legEndIndex,
     totalDistanceM: route.distance,
     totalDurationS: route.duration,
+    ...(hasSteps ? { segRoadClass } : {}),
   };
 }
 
@@ -82,6 +88,7 @@ export class MapboxRoutingProvider implements RoutingProvider {
       geometries: 'geojson',
       overview: 'full',
       annotations: 'maxspeed,duration,distance',
+      steps: 'true',
       access_token: this.token,
     });
     let res: Response;
