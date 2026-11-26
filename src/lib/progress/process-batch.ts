@@ -42,7 +42,7 @@ export function processBatch(
 
     // 3. Chiếu lên tuyến trong cửa sổ quanh vị trí đã đạt
     const { seg } = positionAlong(ctx, state.distanceDoneM);
-    let aheadTo = seg + T.windowAhead;
+    let aheadTo = ctx.route.segDistanceM.length - 1;
     if (state.lastFixAt) {
       const dtS = (t - Date.parse(state.lastFixAt)) / 1000;
       const aheadM = Math.max(T.minAheadM, dtS * T.maxSpeedMps + 2 * (p.accuracyM ?? 50));

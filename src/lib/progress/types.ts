@@ -57,7 +57,6 @@ export const THRESHOLDS = {
   departM: 400,
   skipPastM: 1000,
   windowBack: 20,
-  windowAhead: 2000,
   maxSpeedMps: 45,
   minAheadM: 500,
   arriveAlongM: 500,

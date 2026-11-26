@@ -191,6 +191,23 @@ describe('processBatch – cửa sổ chiếu bị giới hạn theo tốc độ
   });
 });
 
+describe('processBatch – tuyến dài, điểm đầu tiên ở xa', () => {
+  it('điểm đầu (bắt đầu muộn) chiếu đúng ở đoạn 3500/5000, rồi bám theo', () => {
+    const geometry: [number, number][] = Array.from({ length: 5001 }, (_, i) => [106 + i * 0.0002, 10]);
+    const longCtx = routeFrom(geometry);
+    const segLen = longCtx.route.segDistanceM[0];
+    const stops = [mkStop(0, 10, 106, 0), mkStop(1, 10, 106 + 2500 * 0.0002, 2500), mkStop(2, 10, 106 + 5000 * 0.0002, 5000)];
+    const b1 = processBatch(longCtx, stops, initialProgress(), [pt(106 + 3500 * 0.0002, 10)]);
+    expect(b1.state.distanceDoneM).toBeCloseTo(3500 * segLen, -2);
+    expect(b1.state.offRoute).toBe(false);
+
+    const more = [1, 2, 3].map((k) => pt(106 + 3500 * 0.0002 + (100 * k) / mPerDegLng, 10 + 5 * k));
+    const b2 = processBatch(longCtx, b1.stops, b1.state, more);
+    expect(b2.state.distanceDoneM).toBeCloseTo(3500 * segLen + 300, -2);
+    expect(b2.state.offRoute).toBe(false);
+  });
+});
+
 describe('processBatch – chặn ghé ngang (drive-by)', () => {
   const dLat = 30 / M_PER_DEG_LAT;
   const geometry: [number, number][] = [
