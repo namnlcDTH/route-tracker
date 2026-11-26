@@ -15,7 +15,9 @@ export function processBatch(
   stopsIn: StopState[],
   stateIn: ProgressState,
   points: PositionInput[],
+  opts: { maxRecordedAt?: string } = {},
 ): BatchResult {
+  const maxT = opts.maxRecordedAt !== undefined ? Date.parse(opts.maxRecordedAt) : Number.POSITIVE_INFINITY;
   const stops = stopsIn.map((s) => ({ ...s }));
   let state: ProgressState = { ...stateIn };
   const accepted: AcceptedPosition[] = [];
@@ -26,6 +28,7 @@ export function processBatch(
 
   for (const p of sorted) {
     const t = Date.parse(p.recordedAt);
+    if (t > maxT) continue;
     if (state.lastFixAt && t <= Date.parse(state.lastFixAt)) continue;
     // 1. Lọc
     if (p.accuracyM !== null && p.accuracyM > T.maxAccuracyM) continue;
@@ -39,7 +42,13 @@ export function processBatch(
 
     // 3. Chiếu lên tuyến trong cửa sổ quanh vị trí đã đạt
     const { seg } = positionAlong(ctx, state.distanceDoneM);
-    const hit = nearestSegment(p, ctx.route.geometry, seg - T.windowBack, seg + T.windowAhead);
+    let aheadTo = seg + T.windowAhead;
+    if (state.lastFixAt) {
+      const dtS = (t - Date.parse(state.lastFixAt)) / 1000;
+      const aheadM = Math.max(T.minAheadM, dtS * T.maxSpeedMps + 2 * (p.accuracyM ?? 50));
+      aheadTo = Math.min(aheadTo, positionAlong(ctx, state.distanceDoneM + aheadM).seg + 1);
+    }
+    const hit = nearestSegment(p, ctx.route.geometry, seg - T.windowBack, aheadTo);
     const along = ctx.cumDist[hit.segIndex] + hit.t * ctx.route.segDistanceM[hit.segIndex];
     const distanceDoneM = Math.max(state.distanceDoneM, along);
 
@@ -57,7 +66,7 @@ export function processBatch(
     let { currentStopSeq, nextStopSeq } = state;
     if (currentStopSeq !== null) {
       const cur = stops[currentStopSeq];
-      if (haversineM(p, cur) > T.departM) {
+      if (haversineM(p, cur) - (p.accuracyM ?? 0) > T.departM) {
         cur.departedAt = p.recordedAt;
         changed.add(cur.seq);
         currentStopSeq = null;
@@ -65,7 +74,10 @@ export function processBatch(
     } else {
       while (nextStopSeq !== null) {
         const nxt = stops[nextStopSeq];
-        if (haversineM(p, nxt) <= T.arriveM) {
+        if (
+          haversineM(p, nxt) <= T.arriveM &&
+          Math.abs(distanceDoneM - ctx.cumDist[nxt.routeIndex]) <= T.arriveAlongM
+        ) {
           nxt.arrivedAt = p.recordedAt;
           changed.add(nxt.seq);
           currentStopSeq = nxt.seq;

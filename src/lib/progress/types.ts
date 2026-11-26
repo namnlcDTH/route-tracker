@@ -58,6 +58,9 @@ export const THRESHOLDS = {
   skipPastM: 1000,
   windowBack: 20,
   windowAhead: 2000,
+  maxSpeedMps: 45,
+  minAheadM: 500,
+  arriveAlongM: 500,
 } as const;
 
 /** Trạng thái ngay khi bấm "Bắt đầu chuyến": đang ở điểm 0, điểm kế tiếp là 1. */

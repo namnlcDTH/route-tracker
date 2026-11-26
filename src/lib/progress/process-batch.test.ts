@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { haversineM } from '@/lib/geo';
 import { processBatch } from './process-batch';
 import { makeRouteContext } from './route-context';
 import { at, makeLineRoute, makeStops, pt, SEG } from './test-helpers';
@@ -132,5 +133,112 @@ describe('processBatch – ETA', () => {
     processBatch(ctx, stops, state, [pt(106.02, 100)]);
     expect(stops[0].departedAt).toBeNull();
     expect(state.distanceDoneM).toBe(0);
+  });
+});
+
+// ---- Các tình huống thực tế (review) ----
+const M_PER_DEG_LAT = 111195;
+const mPerDegLng = SEG / 0.01;
+
+function routeFrom(geometry: [number, number][]) {
+  const segDistanceM = geometry
+    .slice(1)
+    .map((c, i) => haversineM({ lat: geometry[i][1], lng: geometry[i][0] }, { lat: c[1], lng: c[0] }));
+  const segDurationS = segDistanceM.map((d) => d / 20);
+  const totalDistanceM = segDistanceM.reduce((a, b) => a + b, 0);
+  return makeRouteContext({
+    geometry,
+    segDistanceM,
+    segDurationS,
+    segMaxspeedKmh: segDistanceM.map(() => null),
+    legEndIndex: [],
+    totalDistanceM,
+    totalDurationS: totalDistanceM / 20,
+  });
+}
+const mkStop = (seq: number, lat: number, lng: number, routeIndex: number, dwell = 0): StopState => ({
+  seq,
+  lat,
+  lng,
+  plannedDwellMin: dwell,
+  routeIndex,
+  arrivedAt: seq === 0 ? at(0) : null,
+  departedAt: null,
+});
+
+describe('processBatch – cửa sổ chiếu bị giới hạn theo tốc độ', () => {
+  it('không nhảy sang chiều về của nhánh cụt 3 km (đường đi/về cách 15 m)', () => {
+    const dLat = 15 / M_PER_DEG_LAT;
+    const step = 0.0009; // ≈ 100 m
+    const geometry: [number, number][] = [];
+    for (let i = 0; i <= 30; i++) geometry.push([106 + i * step, 10]);
+    for (let i = 30; i >= 0; i--) geometry.push([106 + i * step, 10 + dLat]);
+    geometry.push([106 + 20 * step, 10 + dLat]);
+    const spurCtx = routeFrom(geometry);
+    const stops = [
+      mkStop(0, 10, 106, 0),
+      mkStop(1, 10, 106 + 30 * step, 30, 5),
+      mkStop(2, 10 + dLat, 106 + 20 * step, geometry.length - 1),
+    ];
+    const fixes = [];
+    for (let k = 0; k <= 15; k++) {
+      const lng = 106 + (200 * k) / mPerDegLng;
+      // chiều đi: lệch 8 m về phía làn ngược lại (trừ điểm đầu)
+      fixes.push(pt(lng, k * 10, { lat: k === 0 ? 10 : 10 + 8 / M_PER_DEG_LAT }));
+    }
+    const r = processBatch(spurCtx, stops, initialProgress(), fixes);
+    expect(r.stops[1].arrivedAt).not.toBeNull();
+  });
+});
+
+describe('processBatch – chặn ghé ngang (drive-by)', () => {
+  const dLat = 30 / M_PER_DEG_LAT;
+  const geometry: [number, number][] = [
+    [106.0, 10],
+    [106.005, 10],
+    [106.018, 10],
+    [106.018, 10 + dLat],
+    [106.005, 10 + dLat],
+    [106.0, 10 + dLat],
+  ];
+  const c = routeFrom(geometry);
+  const stops = [mkStop(0, 10, 106.0, 0), mkStop(1, 10 + dLat, 106.005, 4), mkStop(2, 10 + dLat, 106.0, 5)];
+
+  it('đi ngang cách 30 m ở chiều đi không tính là đến; chiều về thì có', () => {
+    const b1 = processBatch(c, stops, initialProgress(), [pt(106.0, 0), pt(106.0045, 30), pt(106.005, 40)]);
+    expect(b1.stops[1].arrivedAt).toBeNull();
+
+    const back: ReturnType<typeof pt>[] = [];
+    let sec = 50;
+    for (let lng = 106.0072; lng <= 106.018; lng += 0.0018) back.push(pt(lng, (sec += 10)));
+    for (let lng = 106.0162; lng >= 106.0045; lng -= 0.0018) back.push(pt(lng, (sec += 10), { lat: 10 + dLat }));
+    const b2 = processBatch(c, b1.stops, b1.state, back);
+    expect(b2.stops[1].arrivedAt).not.toBeNull();
+  });
+});
+
+describe('processBatch – rời điểm dừng có tính sai số GPS', () => {
+  it('accuracy lớn không đủ để kết luận đã rời; chắc chắn thì rời', () => {
+    const b1 = run([pt(106.02, 100), pt(106.049, 200)]);
+    const parked = run([pt(106.05 - 280 / mPerDegLng, 300)], b1);
+    expect(parked.state.currentStopSeq).toBe(1);
+
+    const unsure = run([pt(106.05 - 450 / mPerDegLng, 400, { accuracyM: 90 })], parked);
+    expect(unsure.stops[1].departedAt).toBeNull();
+    expect(unsure.state.currentStopSeq).toBe(1);
+
+    const sure = run([pt(106.05 - 600 / mPerDegLng, 500, { accuracyM: 10 })], unsure);
+    expect(sure.stops[1].departedAt).toBe(at(500));
+    expect(sure.state.currentStopSeq).toBeNull();
+  });
+});
+
+describe('processBatch – điểm có giờ ở tương lai', () => {
+  it('bỏ điểm sau maxRecordedAt và không đẩy lastFixAt', () => {
+    const r = processBatch(ctx, makeStops(), initialProgress(), [pt(106.02, 50), pt(106.03, 99999)], {
+      maxRecordedAt: at(100),
+    });
+    expect(r.accepted).toHaveLength(1);
+    expect(r.state.lastFixAt).toBe(at(50));
   });
 });
