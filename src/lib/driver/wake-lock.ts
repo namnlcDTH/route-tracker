@@ -1,16 +1,32 @@
-/** Giữ màn hình sáng. Trả về hàm huỷ. Gọi onUnsupported nếu trình duyệt không hỗ trợ hoặc bị từ chối. */
+/** Giữ màn hình sáng. Trả về hàm huỷ. Gọi onUnsupported (tối đa một lần) nếu trình duyệt không hỗ trợ hoặc bị từ chối. */
 export function keepScreenOn(onUnsupported: () => void): () => void {
-  if (!('wakeLock' in navigator)) {
+  let warned = false;
+  const warn = () => {
+    if (warned) return;
+    warned = true;
     onUnsupported();
+  };
+  if (!('wakeLock' in navigator)) {
+    warn();
     return () => {};
   }
   let sentinel: WakeLockSentinel | null = null;
+  let requesting = false;
   let active = true;
   const acquire = async () => {
+    if (requesting || (sentinel && !sentinel.released)) return;
+    requesting = true;
     try {
-      sentinel = await navigator.wakeLock.request('screen');
+      const s = await navigator.wakeLock.request('screen');
+      if (!active) {
+        void s.release().catch(() => undefined);
+        return;
+      }
+      sentinel = s;
     } catch {
-      onUnsupported();
+      if (active) warn();
+    } finally {
+      requesting = false;
     }
   };
   const onVisible = () => {
@@ -21,6 +37,7 @@ export function keepScreenOn(onUnsupported: () => void): () => void {
   return () => {
     active = false;
     document.removeEventListener('visibilitychange', onVisible);
-    void sentinel?.release();
+    void sentinel?.release().catch(() => undefined);
+    sentinel = null;
   };
 }

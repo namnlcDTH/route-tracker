@@ -5,7 +5,26 @@ export interface KV {
   set(key: string, value: unknown): Promise<void>;
 }
 
-/** Hàng đợi vị trí chưa gửi, lưu trong IndexedDB (qua KV). Mọi thao tác chạy tuần tự. */
+interface Item {
+  seq: number;
+  p: PositionInput;
+}
+interface Stored {
+  nextSeq: number;
+  items: Item[];
+}
+
+export interface PeekResult {
+  items: PositionInput[];
+  /** seq của điểm cuối trong lô; truyền cho dropThrough sau khi gửi xong. */
+  throughSeq: number | null;
+}
+
+/**
+ * Hàng đợi vị trí chưa gửi, lưu trong IndexedDB (qua KV). Mọi thao tác chạy tuần tự.
+ * Mỗi điểm có seq tăng đơn điệu nên việc xoá dựa trên danh tính (≤ seq), không theo số lượng:
+ * xoá cùng một lô hai lần không làm mất điểm mới.
+ */
 export function createPositionQueue(tripId: string, kv: KV) {
   const key = `positions:${tripId}`;
   let chain: Promise<unknown> = Promise.resolve();
@@ -14,25 +33,44 @@ export function createPositionQueue(tripId: string, kv: KV) {
     chain = run.catch(() => undefined);
     return run;
   };
-  const read = async () => (await kv.get<PositionInput[]>(key)) ?? [];
+  const read = async (): Promise<Stored> => {
+    const raw = await kv.get<Stored | PositionInput[]>(key);
+    if (!raw) return { nextSeq: 1, items: [] };
+    if (Array.isArray(raw)) {
+      // Định dạng cũ: mảng PositionInput thuần → gán seq mới.
+      return { nextSeq: raw.length + 1, items: raw.map((p, i) => ({ seq: i + 1, p })) };
+    }
+    return raw;
+  };
 
   return {
     push: (p: PositionInput) =>
       serial(async () => {
-        const q = await read();
-        q.push(p);
-        await kv.set(key, q);
-        return q.length;
+        const s = await read();
+        s.items.push({ seq: s.nextSeq, p });
+        s.nextSeq += 1;
+        await kv.set(key, s);
+        return s.items.length;
       }),
-    peek: (n: number) => serial(async () => (await read()).slice(0, n)),
-    drop: (n: number) =>
+    peek: (n: number) =>
+      serial(async (): Promise<PeekResult> => {
+        const batch = (await read()).items.slice(0, n);
+        return { items: batch.map((x) => x.p), throughSeq: batch.length ? batch[batch.length - 1].seq : null };
+      }),
+    /** Xoá mọi điểm có seq ≤ throughSeq. Trả về số điểm còn lại. */
+    dropThrough: (throughSeq: number) =>
       serial(async () => {
-        const rest = (await read()).slice(n);
-        await kv.set(key, rest);
-        return rest.length;
+        const s = await read();
+        s.items = s.items.filter((x) => x.seq > throughSeq);
+        await kv.set(key, s);
+        return s.items.length;
       }),
-    size: () => serial(async () => (await read()).length),
-    clear: () => serial(() => kv.set(key, [])),
+    size: () => serial(async () => (await read()).items.length),
+    clear: () =>
+      serial(async () => {
+        const s = await read();
+        await kv.set(key, { nextSeq: s.nextSeq, items: [] } satisfies Stored);
+      }),
   };
 }
 

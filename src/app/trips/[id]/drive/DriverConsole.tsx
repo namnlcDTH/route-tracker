@@ -1,17 +1,11 @@
 'use client';
 
-import { get, set } from 'idb-keyval';
 import { useEffect, useRef, useState } from 'react';
-import type { PositionsResponse } from '@/lib/api-types';
 import type { TripStatus } from '@/lib/db/mappers';
-import { createPositionQueue } from '@/lib/driver/queue';
-import { shouldRecord, type Fix } from '@/lib/driver/sampler';
-import { flushOnce } from '@/lib/driver/sender';
-import { keepScreenOn } from '@/lib/driver/wake-lock';
 import { kmText } from '@/lib/viewer/format';
+import { useDriverTracking } from './useDriverTracking';
 
-type GeoProblem = null | 'denied' | 'unavailable';
-const GEO_OPTS: PositionOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 };
+const CONFIRM_RESET_MS = 5_000;
 
 function GeoHelp() {
   return (
@@ -29,124 +23,105 @@ function GeoHelp() {
   );
 }
 
+/** Bước kết thúc: idle → confirm (bấm lần 2) → leftover (còn điểm chưa gửi, cần bấm thêm). */
+type FinishStep = { kind: 'idle' } | { kind: 'confirm' } | { kind: 'leftover'; count: number };
+
 export function DriverConsole({ tripId, title, initialStatus }: { tripId: string; title: string; initialStatus: TripStatus }) {
   const [status, setStatus] = useState<TripStatus>(initialStatus);
-  const [gpsSpeedKmh, setGpsSpeedKmh] = useState<number | null>(null);
-  const [pending, setPending] = useState(0);
-  const [lastSentAt, setLastSentAt] = useState<number | null>(null);
-  const [server, setServer] = useState<PositionsResponse | null>(null);
-  const [geoProblem, setGeoProblem] = useState<GeoProblem>(null);
-  const [wakeLockWarning, setWakeLockWarning] = useState(false);
-  const [confirmFinish, setConfirmFinish] = useState(false);
+  const [finishStep, setFinishStep] = useState<FinishStep>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const queueRef = useRef(createPositionQueue(tripId, { get, set: (k, v) => set(k, v) }));
-  const lastFixRef = useRef<Fix | null>(null);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const t = useDriverTracking(tripId, status);
 
-  // Lấy GPS khi chuyến đang chạy
-  useEffect(() => {
-    if (status !== 'active') return;
-    if (!('geolocation' in navigator)) {
-      setGeoProblem('unavailable');
-      return;
-    }
-    const queue = queueRef.current;
-    const onPos = (pos: GeolocationPosition) => {
-      setGeoProblem(null);
-      const c = pos.coords;
-      setGpsSpeedKmh(c.speed !== null ? c.speed * 3.6 : null);
-      const fix: Fix = { lat: c.latitude, lng: c.longitude, recordedAtMs: pos.timestamp };
-      if (!shouldRecord(lastFixRef.current, fix)) return;
-      lastFixRef.current = fix;
-      void queue
-        .push({
-          lat: c.latitude,
-          lng: c.longitude,
-          speedMps: c.speed !== null && c.speed >= 0 ? c.speed : null,
-          heading: c.heading !== null && !Number.isNaN(c.heading) ? c.heading : null,
-          accuracyM: c.accuracy,
-          recordedAt: new Date(pos.timestamp).toISOString(),
-        })
-        .then(setPending);
-    };
-    const onErr = (e: GeolocationPositionError) =>
-      setGeoProblem(e.code === e.PERMISSION_DENIED ? 'denied' : 'unavailable');
-
-    const watchId = navigator.geolocation.watchPosition(onPos, onErr, GEO_OPTS);
-    const heartbeat = setInterval(() => navigator.geolocation.getCurrentPosition(onPos, onErr, GEO_OPTS), 30_000);
-    const release = keepScreenOn(() => setWakeLockWarning(true));
-    return () => {
-      navigator.geolocation.clearWatch(watchId);
-      clearInterval(heartbeat);
-      release();
-    };
-  }, [status]);
-
-  // Gửi hàng đợi mỗi 3 giây
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const queue = queueRef.current;
-    const tick = async () => {
-      if (navigator.onLine) {
-        const r = await flushOnce(queue, tripId);
-        if (r.kind === 'sent') {
-          setServer(r.body);
-          setLastSentAt(Date.now());
-        }
-        if (r.kind === 'stopped') setError('Chuyến không còn ở trạng thái đang chạy.');
-      }
-      setPending(await queue.size());
-      if (!stopped) timer = setTimeout(tick, 3000);
-    };
-    void tick();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [tripId]);
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
 
   const start = async () => {
     setBusy(true);
     setError(null);
-    const res = await fetch(`/api/trips/${tripId}/start`, { method: 'POST' });
-    setBusy(false);
-    if (res.ok) setStatus('active');
-    else setError((await res.json().catch(() => ({}))).message ?? 'Không bắt đầu được chuyến.');
+    try {
+      const res = await fetch(`/api/trips/${tripId}/start`, { method: 'POST' });
+      if (res.ok) setStatus('active');
+      else setError((await res.json().catch(() => ({}))).message ?? 'Không bắt đầu được chuyến.');
+    } catch {
+      setError('Không bắt đầu được chuyến. Kiểm tra kết nối mạng.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doFinish = async () => {
+    const res = await fetch(`/api/trips/${tripId}/finish`, { method: 'POST' });
+    if (res.ok) {
+      await t.clearQueue().catch(() => undefined);
+      setStatus('finished');
+    } else {
+      setError((await res.json().catch(() => ({}))).message ?? 'Không kết thúc được chuyến.');
+    }
   };
 
   const finish = async () => {
-    if (!confirmFinish) {
-      setConfirmFinish(true);
-      setTimeout(() => setConfirmFinish(false), 5000);
+    clearTimeout(confirmTimer.current);
+    if (finishStep.kind === 'idle') {
+      setFinishStep({ kind: 'confirm' });
+      confirmTimer.current = setTimeout(() => setFinishStep({ kind: 'idle' }), CONFIRM_RESET_MS);
       return;
     }
     setBusy(true);
-    for (let i = 0; i < 5 && (await queueRef.current.size()) > 0; i++) {
-      const r = await flushOnce(queueRef.current, tripId);
-      if (r.kind === 'retry') break;
+    setError(null);
+    try {
+      if (finishStep.kind === 'confirm') {
+        const left = await t.drain();
+        if (left > 0) {
+          setFinishStep({ kind: 'leftover', count: left });
+          return;
+        }
+      }
+      await doFinish();
+      setFinishStep({ kind: 'idle' });
+    } catch {
+      setError('Không kết thúc được chuyến. Kiểm tra kết nối mạng.');
+    } finally {
+      setBusy(false);
     }
-    const res = await fetch(`/api/trips/${tripId}/finish`, { method: 'POST' });
-    setBusy(false);
-    setConfirmFinish(false);
-    if (res.ok) setStatus('finished');
-    else setError((await res.json().catch(() => ({}))).message ?? 'Không kết thúc được chuyến.');
   };
 
-  const speed = gpsSpeedKmh ?? server?.progress.speedKmh ?? null;
-  const nextStop = server?.nextStop;
+  const speed = t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null;
+  const nextStop = t.server?.nextStop;
+  const otherTab = t.tabLock === 'other-tab';
+  const finishLabel =
+    finishStep.kind === 'leftover'
+      ? 'Kết thúc dù còn điểm chưa gửi'
+      : finishStep.kind === 'confirm'
+        ? 'Bấm lần nữa để kết thúc'
+        : 'Kết thúc chuyến';
 
   return (
     <main className="mx-auto max-w-md space-y-4 p-4">
       <h1 className="text-lg font-semibold">{title}</h1>
 
+      {otherTab && (
+        <p className="rounded border border-amber-300 p-3 text-amber-800">Trang tài xế của chuyến này đang mở ở tab khác.</p>
+      )}
+
+      {t.sessionExpired && (
+        <p className="rounded border border-red-300 p-3 text-red-700">
+          Phiên đăng nhập đã hết hạn.{' '}
+          <a href="/login" target="_blank" rel="noopener" className="underline">
+            Đăng nhập lại
+          </a>
+        </p>
+      )}
+
+      {t.storageError && <p className="text-red-700">Không lưu được vị trí trên máy.</p>}
+
       {status === 'planned' && (
-        <button onClick={start} disabled={busy} className="btn-primary w-full">
+        <button onClick={start} disabled={busy || t.tabLock !== 'held'} className="btn-primary w-full">
           Bắt đầu chuyến
         </button>
       )}
 
-      {status === 'active' && (
+      {status === 'active' && !otherTab && (
         <>
           <div className="text-center">
             <div className="text-7xl font-bold tabular-nums" data-testid="speed">
@@ -155,7 +130,7 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
             <div>km/h</div>
           </div>
           <div className="rounded border p-3">
-            {server?.atFinalStop ? (
+            {t.server?.atFinalStop ? (
               <p className="font-semibold">Bạn đã đến nơi — Kết thúc chuyến?</p>
             ) : nextStop ? (
               <p>
@@ -164,19 +139,37 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
             ) : (
               <p>Đang chờ vị trí đầu tiên…</p>
             )}
-            {server?.progress.offRoute && <p className="text-amber-700">Đang lệch khỏi lộ trình</p>}
+            {t.server?.progress.offRoute && <p className="text-amber-700">Đang lệch khỏi lộ trình</p>}
           </div>
           <p data-testid="send-status" className="text-sm">
-            {pending === 0
-              ? `Đã gửi${lastSentAt ? ` lúc ${new Date(lastSentAt).toLocaleTimeString('vi-VN')}` : ''}`
-              : `Đang chờ gửi ${pending} điểm`}
+            {t.pending === 0
+              ? `Đã gửi${t.lastSentAt ? ` lúc ${new Date(t.lastSentAt).toLocaleTimeString('vi-VN')}` : ''}`
+              : `Đang chờ gửi ${t.pending} điểm`}
           </p>
-          {wakeLockWarning && <p className="text-amber-700">Giữ màn hình bật trong suốt chuyến đi.</p>}
-          {geoProblem === 'denied' && <GeoHelp />}
-          {geoProblem === 'unavailable' && <p className="text-red-700">Không lấy được vị trí GPS. Kiểm tra GPS của máy.</p>}
-          <button onClick={finish} disabled={busy} className={`${confirmFinish ? 'btn-danger' : 'btn-secondary'} w-full`}>
-            {confirmFinish ? 'Bấm lần nữa để kết thúc' : 'Kết thúc chuyến'}
+          {t.serverIgnoring && (
+            <p className="text-amber-700">Máy chủ đang bỏ qua vị trí — kiểm tra giờ trên điện thoại.</p>
+          )}
+          {t.tripNotActive && <p className="text-red-700">Chuyến không còn ở trạng thái đang chạy.</p>}
+          {t.wakeLockWarning && <p className="text-amber-700">Giữ màn hình bật trong suốt chuyến đi.</p>}
+          {t.geoProblem === 'denied' && <GeoHelp />}
+          {t.geoProblem === 'unavailable' && <p className="text-red-700">Không lấy được vị trí GPS. Kiểm tra GPS của máy.</p>}
+          {finishStep.kind === 'leftover' && (
+            <p className="text-amber-700">
+              Còn {finishStep.count} điểm chưa gửi được. Kết thúc vẫn sẽ xoá chúng.
+            </p>
+          )}
+          <button
+            onClick={finish}
+            disabled={busy || t.tabLock !== 'held'}
+            className={`${finishStep.kind === 'idle' ? 'btn-secondary' : 'btn-danger'} w-full`}
+          >
+            {busy && finishStep.kind === 'confirm' ? 'Đang gửi nốt vị trí…' : finishLabel}
           </button>
+          {finishStep.kind === 'leftover' && !busy && (
+            <button onClick={() => setFinishStep({ kind: 'idle' })} className="btn-secondary w-full">
+              Chưa kết thúc, tiếp tục gửi
+            </button>
+          )}
         </>
       )}
 
