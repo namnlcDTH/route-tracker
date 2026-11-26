@@ -27,12 +27,39 @@ describe('createSpeedEstimator', () => {
     expect(v).toBeLessThan(80);
   });
 
-  it('không tính được → null và xoá lịch sử', () => {
+  it('không tính được quá 3 s → null và xoá lịch sử', () => {
     const e = createSpeedEstimator();
     e.push({ lat: 10, lng: 106, tMs: 0, speedMps: 20 });
-    expect(e.push({ lat: 10, lng: 106.001, tMs: 500, speedMps: null })).toBeNull(); // dt < 1 s
     expect(e.push({ lat: 10, lng: 106, tMs: 60_000, speedMps: null })).toBeNull(); // dt > 30 s
-    expect(e.push({ lat: 10, lng: 106, tMs: 61_000, speedMps: 10 })).toBeCloseTo(36);
+    expect(e.push({ lat: 10, lng: 106, tMs: 61_000, speedMps: 10 })).toBeCloseTo(36); // cửa sổ đã xoá
+  });
+
+  it('fix null-speed cách nhau 0,9 s vẫn tính được tốc độ so với fix cũ hơn', () => {
+    const e = createSpeedEstimator();
+    e.push({ lat: 10, lng: 106, tMs: 0, speedMps: null });
+    expect(e.push({ lat: 10, lng: 106.0002, tMs: 900, speedMps: null })).toBeNull(); // dt 0,9 s, chưa có giá trị
+    const v = e.push({ lat: 10, lng: 106.0004, tMs: 1800, speedMps: null }); // so với fix t=0 (dt 1,8 s)
+    expect(v).not.toBeNull();
+    expect(v as number).toBeGreaterThan(86);
+    expect(v as number).toBeLessThan(89);
+  });
+
+  it('fix không tính được trong 3 s kể từ giá trị hợp lệ → giữ trung vị cũ', () => {
+    const e = createSpeedEstimator();
+    e.push({ lat: 10, lng: 106, tMs: 0, speedMps: 20 });
+    expect(e.push({ lat: 10, lng: 106.001, tMs: 500, speedMps: null })).toBeCloseTo(72); // dt < 1 s
+    expect(e.push({ lat: 10, lng: 106.001, tMs: 3000, speedMps: Number.NaN })).toBeCloseTo(72); // đúng 3 s
+    expect(e.push({ lat: 10, lng: 106.001, tMs: 3100, speedMps: Number.NaN })).toBeNull(); // > 3 s
+    expect(e.push({ lat: 10, lng: 106.001, tMs: 3200, speedMps: 10 })).toBeCloseTo(36);
+  });
+
+  it('fix có thời gian không sau fix trước không làm prev lùi', () => {
+    const e = createSpeedEstimator();
+    e.push({ lat: 10, lng: 106, tMs: 5000, speedMps: null });
+    e.push({ lat: 10, lng: 106.5, tMs: 4000, speedMps: null }); // cũ hơn: bỏ qua
+    const v = e.push({ lat: 10, lng: 106.001, tMs: 10_000, speedMps: null }); // so với t=5000
+    expect(v as number).toBeGreaterThan(78);
+    expect(v as number).toBeLessThan(80);
   });
 
   it('bỏ speedMps âm hoặc không hữu hạn', () => {

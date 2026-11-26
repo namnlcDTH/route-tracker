@@ -15,11 +15,14 @@ export function median(xs: number[]): number {
 
 const MIN_DT_S = 1;
 const MAX_DT_S = 30;
+/** Giữ trung vị cũ tối đa chừng này (theo thời gian fix) khi một fix không cho ra giá trị. */
+const HOLD_MS = 3000;
 
 /** Tốc độ km/h: ưu tiên GPS, nếu thiếu thì tính từ fix trước; trung vị của tối đa `window` giá trị. */
 export function createSpeedEstimator(window = 3) {
   let prev: SpeedFix | null = null;
   let vals: number[] = [];
+  let lastValidMs = Number.NEGATIVE_INFINITY;
   return {
     push(f: SpeedFix): number | null {
       let v: number | null = null;
@@ -29,11 +32,14 @@ export function createSpeedEstimator(window = 3) {
         const dt = (f.tMs - prev.tMs) / 1000;
         if (dt >= MIN_DT_S && dt <= MAX_DT_S) v = (haversineM(prev, f) / dt) * 3.6;
       }
-      prev = f;
+      // Chỉ dời prev khi cách prev ≥ 1 s, để các fix dày (<1 s) vẫn tính được so với fix cũ hơn.
+      if (!prev || f.tMs - prev.tMs >= MIN_DT_S * 1000) prev = f;
       if (v === null) {
+        if (vals.length > 0 && f.tMs - lastValidMs <= HOLD_MS) return median(vals);
         vals = [];
         return null;
       }
+      lastValidMs = f.tMs;
       vals.push(v);
       if (vals.length > window) vals.shift();
       return median(vals);

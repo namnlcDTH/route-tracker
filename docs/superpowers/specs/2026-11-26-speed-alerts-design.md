@@ -42,7 +42,7 @@ Trang server `/trips/[id]/drive` tính `SpeedRoute { geometry, zones }` từ `tr
 | Module | Hành vi |
 |---|---|
 | `lookup.ts` – `createLimitTracker(speedRoute)` | `update(p)` tìm đoạn gần nhất: lần đầu hoặc khi kết quả cửa sổ > 60 m thì quét toàn tuyến; còn lại quét cửa sổ `[last−20, last+400]`. Khoảng cách tới tuyến > 60 m → `{ offRoute: true, limit: null }`. Ngược lại trả `limit` của vùng chứa đoạn (tìm nhị phân) hoặc `null`. |
-| `speed-source.ts` – `createSpeedEstimator()` | `push(fix)` → km/h hoặc null. Dùng `speedMps` nếu có; nếu null và có fix trước cách 1–30 s thì tính từ khoảng cách/thời gian. Trả trung vị của tối đa 3 giá trị gần nhất. |
+| `speed-source.ts` – `createSpeedEstimator()` | `push(fix)` → km/h hoặc null. Dùng `speedMps` nếu có; nếu null và có fix trước cách 1–30 s thì tính từ khoảng cách/thời gian. Trả trung vị của tối đa 3 giá trị gần nhất. `prev` chỉ dời khi fix mới cách ≥ 1 s (fix dày vẫn so với fix cũ hơn); nếu một fix không cho ra giá trị mà giá trị hợp lệ gần nhất cách ≤ 3 s (theo thời gian fix) thì giữ nguyên trung vị cũ, quá 3 s mới xoá cửa sổ và trả null. |
 | `alert-machine.ts` – `stepAlert(state, input)` | Hàm thuần, xem mục 4. |
 | `voice.ts` | `alertText(action)`; `createVoice()` với `unlock()`, `speak(text)`. Dùng `speechSynthesis` với giọng `vi-*`; không có giọng tiếng Việt hoặc không có `speechSynthesis` → tiếng bíp WebAudio 880 Hz 0,3 s. |
 | `useSpeedAlerts` | Hook ghép các module trên; nhận fix từ GPS thật (một `watchPosition` riêng, không sửa `useDriverTracking`) hoặc từ bộ mô phỏng. Nhớ trạng thái tắt tiếng trong `localStorage` khóa `speed-alerts-muted`. |
