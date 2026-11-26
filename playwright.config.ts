@@ -6,6 +6,8 @@ loadEnvConfig(process.cwd());
 export default defineConfig({
   testDir: 'e2e',
   timeout: 180_000,
+  // Mọi spec dùng chung một owner: magic link mới ghi đè token cũ nên không chạy song song.
+  workers: 1,
   use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:3000' },
   webServer: {
     command: 'npm run dev',
