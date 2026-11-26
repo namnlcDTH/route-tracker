@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TripStatus } from '@/lib/db/mappers';
 import { kmText } from '@/lib/viewer/format';
+import type { SpeedRoute } from '@/lib/speed/zones';
+import { SpeedAlerts } from './SpeedAlerts';
 import { useDriverTracking } from './useDriverTracking';
 
 const CONFIRM_RESET_MS = 5_000;
@@ -26,7 +28,17 @@ function GeoHelp() {
 /** Bước kết thúc: idle → confirm (bấm lần 2) → leftover (còn điểm chưa gửi, cần bấm thêm). */
 type FinishStep = { kind: 'idle' } | { kind: 'confirm' } | { kind: 'leftover'; count: number };
 
-export function DriverConsole({ tripId, title, initialStatus }: { tripId: string; title: string; initialStatus: TripStatus }) {
+export function DriverConsole({
+  tripId,
+  title,
+  initialStatus,
+  speedRoute,
+}: {
+  tripId: string;
+  title: string;
+  initialStatus: TripStatus;
+  speedRoute: SpeedRoute;
+}) {
   const [status, setStatus] = useState<TripStatus>(initialStatus);
   const [finishStep, setFinishStep] = useState<FinishStep>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
@@ -97,7 +109,6 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
     }
   };
 
-  const speed = t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null;
   const nextStop = t.server?.nextStop;
   const otherTab = t.tabLock === 'other-tab';
   const finishLabel =
@@ -134,12 +145,11 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
 
       {status === 'active' && !otherTab && (
         <>
-          <div className="text-center">
-            <div className="text-7xl font-bold tabular-nums" data-testid="speed">
-              {speed === null ? '--' : Math.round(speed)}
-            </div>
-            <div>km/h</div>
-          </div>
+          <SpeedAlerts
+            route={speedRoute}
+            active={t.tabLock === 'held'}
+            fallbackSpeedKmh={t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null}
+          />
           <div className="rounded border p-3">
             {t.server?.atFinalStop ? (
               <p className="font-semibold">Bạn đã đến nơi — Kết thúc chuyến?</p>
