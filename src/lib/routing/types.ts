@@ -1,5 +1,7 @@
 import type { LatLng, LngLat } from '@/lib/types';
 
+export type RoadClass = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'other';
+
 export interface RouteResult {
   /** [lng, lat] toàn tuyến */
   geometry: LngLat[];
@@ -12,6 +14,8 @@ export interface RouteResult {
   legEndIndex: number[];
   totalDistanceM: number;
   totalDurationS: number;
+  /** loại đường từng đoạn (GĐ2); thiếu ở chuyến tạo trước GĐ2 */
+  segRoadClass?: (RoadClass | null)[];
 }
 
 export interface RoutingProvider {

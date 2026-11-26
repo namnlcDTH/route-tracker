@@ -1,0 +1,58 @@
+{
+  "code": "Ok",
+  "routes": [
+    {
+      "distance": 3285.3,
+      "duration": 175,
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [[106.0, 10.0], [106.01, 10.0], [106.02, 10.0], [106.03, 10.0]]
+      },
+      "legs": [
+        {
+          "annotation": {
+            "distance": [1095.1, 1095.1],
+            "duration": [60, 60],
+            "maxspeed": [{ "speed": 50, "unit": "km/h" }, { "unknown": true }]
+          },
+          "steps": [
+            {
+              "maneuver": { "type": "depart" },
+              "geometry": { "coordinates": [[106.0, 10.0], [106.01, 10.0]] },
+              "intersections": [{ "mapbox_streets_v8": { "class": "trunk" } }]
+            },
+            {
+              "maneuver": { "type": "turn" },
+              "geometry": { "coordinates": [[106.01, 10.0], [106.02, 10.0]] },
+              "intersections": [{ "mapbox_streets_v8": { "class": "motorway" } }]
+            },
+            {
+              "maneuver": { "type": "arrive" },
+              "geometry": { "coordinates": [[106.02, 10.0], [106.02, 10.0]] },
+              "intersections": [{}]
+            }
+          ]
+        },
+        {
+          "annotation": {
+            "distance": [1095.1],
+            "duration": [55],
+            "maxspeed": [{ "speed": 30, "unit": "mph" }]
+          },
+          "steps": [
+            {
+              "maneuver": { "type": "depart" },
+              "geometry": { "coordinates": [[106.02, 10.0], [106.03, 10.0]] },
+              "intersections": [{ "mapbox_streets_v8": { "class": "street" } }]
+            },
+            {
+              "maneuver": { "type": "arrive" },
+              "geometry": { "coordinates": [[106.03, 10.0], [106.03, 10.0]] },
+              "intersections": [{}]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
