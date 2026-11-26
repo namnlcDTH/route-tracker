@@ -22,14 +22,28 @@ const EMPTY: SpeedView = { speedKmh: null, limit: null, offRoute: false, overspe
 
 export function useSpeedAlerts(route: SpeedRoute | null) {
   const tracker = useMemo(() => (route ? createLimitTracker(route) : null), [route]);
-  const estimatorRef = useRef(createSpeedEstimator());
+  const estimatorRef = useRef<ReturnType<typeof createSpeedEstimator> | null>(null);
   const alertRef = useRef(initialAlertState());
   const voiceRef = useRef<Voice | null>(null);
   const mutedRef = useRef(false);
   const [muted, setMuted] = useState(false);
+  const [audioReady, setAudioReady] = useState(false);
   const [view, setView] = useState<SpeedView>(EMPTY);
 
   const voice = useCallback((): Voice => (voiceRef.current ??= createVoice()), []);
+  const estimator = useCallback(() => (estimatorRef.current ??= createSpeedEstimator()), []);
+
+  // Đổi tuyến → bắt đầu lại bộ ước lượng và trạng thái cảnh báo.
+  useEffect(() => {
+    estimatorRef.current = null;
+    alertRef.current = initialAlertState();
+    setView(EMPTY);
+  }, [route]);
+
+  const unlock = useCallback(() => {
+    voice().unlock();
+    setAudioReady(true);
+  }, [voice]);
 
   useEffect(() => {
     let stored = false;
@@ -44,21 +58,21 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
 
   // Mở khoá âm thanh ở lần chạm đầu tiên (vd. nút "Bắt đầu chuyến") — iOS bắt buộc.
   useEffect(() => {
-    const onTap = () => voice().unlock();
+    const onTap = () => unlock();
     document.addEventListener('pointerdown', onTap, { once: true });
     return () => document.removeEventListener('pointerdown', onTap);
-  }, [voice]);
+  }, [unlock]);
 
   const push = useCallback(
     (f: SpeedFix) => {
-      const speedKmh = estimatorRef.current.push(f);
+      const speedKmh = estimator().push(f);
       const reading = tracker ? tracker.update(f) : { offRoute: false, limit: null, segIndex: null };
       const { state, actions } = stepAlert(alertRef.current, { tMs: f.tMs, speedKmh, limit: reading.limit });
       alertRef.current = state;
       if (!mutedRef.current) for (const a of actions) voice().speak(alertText(a));
       setView({ speedKmh, limit: reading.limit, offRoute: reading.offRoute, overspeed: state.over });
     },
-    [tracker, voice],
+    [tracker, voice, estimator],
   );
 
   const toggleMute = useCallback(() => {
@@ -70,12 +84,10 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
     } catch {
       // bỏ qua
     }
-    if (!next) voice().unlock();
-  }, [voice]);
+    if (!next) unlock();
+  }, [unlock]);
 
-  const unlock = useCallback(() => voice().unlock(), [voice]);
-
-  return { ...view, muted, toggleMute, unlock, push };
+  return { ...view, muted, audioReady, toggleMute, unlock, push };
 }
 
 const GEO_OPTS: PositionOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 };

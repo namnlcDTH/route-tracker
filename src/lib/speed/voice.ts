@@ -51,18 +51,20 @@ export function createVoice(): Voice {
     unlock() {
       void audio()?.resume().catch(() => undefined);
       try {
-        synth?.speak(new SpeechSynthesisUtterance(''));
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        synth?.speak(u);
       } catch {
         // bỏ qua
       }
     },
     speak(text) {
       if (!synth) return beep();
-      const voices = synth.getVoices();
-      const vi = pickVietnameseVoice(voices);
-      // Danh sách giọng có thể chưa tải xong (rỗng): vẫn đọc với lang vi-VN để trình duyệt tự chọn.
-      if (voices.length > 0 && !vi) return beep();
       try {
+        const voices = synth.getVoices();
+        const vi = pickVietnameseVoice(voices);
+        // Danh sách giọng có thể chưa tải xong (rỗng): vẫn đọc với lang vi-VN để trình duyệt tự chọn.
+        if (voices.length > 0 && !vi) return beep();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = vi?.lang ?? 'vi-VN';
         if (vi) {

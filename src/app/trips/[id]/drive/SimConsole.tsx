@@ -46,6 +46,10 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
 
   const toggle = () => {
     unlock();
+    if (!running && sim.current.distM >= totalM) {
+      sim.current.distM = 0;
+      emit();
+    }
     setRunning((r) => !r);
   };
 
@@ -68,6 +72,8 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
         overspeed={a.overspeed}
         muted={a.muted}
         onToggleMute={a.toggleMute}
+        audioReady={a.audioReady}
+        onEnableAudio={a.unlock}
       />
 
       <p className="text-center tabular-nums">

@@ -24,6 +24,8 @@ export function SpeedAlerts({
       overspeed={a.overspeed}
       muted={a.muted}
       onToggleMute={a.toggleMute}
+      audioReady={a.audioReady}
+      onEnableAudio={a.unlock}
     />
   );
 }
