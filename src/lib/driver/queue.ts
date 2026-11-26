@@ -40,7 +40,16 @@ export function createPositionQueue(tripId: string, kv: KV) {
       // Định dạng cũ: mảng PositionInput thuần → gán seq mới.
       return { nextSeq: raw.length + 1, items: raw.map((p, i) => ({ seq: i + 1, p })) };
     }
-    return raw;
+    if (
+      typeof raw === 'object' &&
+      typeof (raw as Stored).nextSeq === 'number' &&
+      Number.isFinite((raw as Stored).nextSeq) &&
+      Array.isArray((raw as Stored).items)
+    ) {
+      return raw;
+    }
+    // Dữ liệu không nhận ra → bắt đầu lại thay vì lỗi mãi.
+    return { nextSeq: 1, items: [] };
   };
 
   return {

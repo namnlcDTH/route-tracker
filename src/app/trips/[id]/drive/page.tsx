@@ -11,5 +11,5 @@ export default async function DrivePage({ params }: { params: Promise<{ id: stri
   if (!owner) redirect('/login');
   const trip = await getOwnedTrip(owner.id, id);
   if (!trip) notFound();
-  return <DriverConsole tripId={id} title={trip.title} initialStatus={trip.status} />;
+  return <DriverConsole key={id} tripId={id} title={trip.title} initialStatus={trip.status} />;
 }

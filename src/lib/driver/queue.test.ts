@@ -56,6 +56,17 @@ describe('createPositionQueue', () => {
     await q.dropThrough((await q.peek(1)).throughSeq!);
     expect((await q.peek(50)).items.map((x) => x.lng)).toEqual([108, 109]);
   });
+  it.each([
+    ['chuỗi', 'garbage'],
+    ['object thiếu items', { nextSeq: 3 }],
+    ['nextSeq không phải số', { nextSeq: 'x', items: [] }],
+    ['items không phải mảng', { nextSeq: 2, items: {} }],
+  ])('dữ liệu hỏng (%s) thì bắt đầu lại', async (_, bad) => {
+    const q = createPositionQueue('t1', memoryKV({ 'positions:t1': bad }));
+    expect(await q.size()).toBe(0);
+    await q.push(p(1));
+    expect((await q.peek(50)).items.map((x) => x.lng)).toEqual([107]);
+  });
   it('mỗi chuyến một hàng đợi riêng', async () => {
     const kv = memoryKV();
     await createPositionQueue('a', kv).push(p(1));

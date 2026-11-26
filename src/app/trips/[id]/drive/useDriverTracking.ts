@@ -19,14 +19,24 @@ const GEO_OPTS: PositionOptions = { enableHighAccuracy: true, maximumAge: 0, tim
 const MAX_ACCURACY_M = 100;
 const TICK_MS = 3_000;
 const FETCH_TIMEOUT_MS = 15_000;
-const LOCK_ATTEMPTS = 3;
-const LOCK_RETRY_MS = 400;
+/** Chờ khoá bao lâu trước khi báo "đang mở ở tab khác" (vẫn tiếp tục chờ). */
+const LOCK_WAIT_MS = 1_000;
 const ZERO_ACCEPT_STREAK = 3;
 
-const fetchWithTimeout: typeof fetch = (input, init) =>
-  fetch(input, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+const fetchWithTimeout: typeof fetch = (input, init) => {
+  if (typeof AbortSignal.timeout === 'function') {
+    return fetch(input, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  return fetch(input, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+};
 
-/** Giữ một Web Lock theo chuyến để chỉ một tab gửi vị trí. Không có navigator.locks thì coi như được giữ. */
+/**
+ * Giữ một Web Lock theo chuyến để chỉ một tab gửi vị trí. Yêu cầu khoá được xếp hàng:
+ * nếu sau 1 s chưa có thì báo 'other-tab', và tự chuyển sang 'held' khi tab kia đóng.
+ * Không có navigator.locks thì coi như được giữ.
+ */
 function useTabLock(tripId: string): TabLock {
   const [lock, setLock] = useState<TabLock>('checking');
   useEffect(() => {
@@ -35,33 +45,32 @@ function useTabLock(tripId: string): TabLock {
       setLock('held');
       return;
     }
-    let cancelled = false;
+    const ctrl = new AbortController();
+    let granted = false;
     let release: (() => void) | null = null;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setLock('checking');
+    const waitTimer = setTimeout(() => {
+      if (!granted && !ctrl.signal.aborted) setLock('other-tab');
+    }, LOCK_WAIT_MS);
 
-    const attempt = (n: number) => {
-      void locks
-        .request(`driver-${tripId}`, { ifAvailable: true }, (l) => {
-          if (cancelled) return;
-          if (!l) {
-            // Lần mount trước (StrictMode / tải lại trang) có thể chưa kịp nhả khoá → thử lại vài lần.
-            if (n + 1 < LOCK_ATTEMPTS) retryTimer = setTimeout(() => attempt(n + 1), LOCK_RETRY_MS);
-            else setLock('other-tab');
-            return;
-          }
-          setLock('held');
-          return new Promise<void>((resolve) => (release = resolve));
-        })
-        .catch(() => {
-          if (!cancelled) setLock('held');
-        });
-    };
-    attempt(0);
+    locks
+      .request(`driver-${tripId}`, { signal: ctrl.signal }, () => {
+        if (ctrl.signal.aborted) return;
+        granted = true;
+        clearTimeout(waitTimer);
+        setLock('held');
+        return new Promise<void>((resolve) => (release = resolve));
+      })
+      .catch(() => {
+        // AbortError khi unmount → bỏ qua. Lỗi khác (vd. SecurityError) → chạy không có khoá.
+        if (ctrl.signal.aborted) return;
+        clearTimeout(waitTimer);
+        setLock('held');
+      });
 
     return () => {
-      cancelled = true;
-      clearTimeout(retryTimer);
+      clearTimeout(waitTimer);
+      ctrl.abort();
       release?.();
     };
   }, [tripId]);
@@ -125,11 +134,14 @@ export function useDriverTracking(tripId: string, status: TripStatus) {
     return run;
   }, [queue, tripId, applyOutcome]);
 
-  /** Gửi đến khi hết hàng đợi, gặp retry/unauthorized/stopped hoặc quá hạn. Trả về số điểm còn lại. */
+  /**
+   * Gửi đến khi hết hàng đợi, gặp retry/unauthorized/stopped, quá hạn hoặc isAborted() trả true.
+   * Trả về số điểm còn lại.
+   */
   const drain = useCallback(
-    async (timeoutMs = 60_000): Promise<number> => {
+    async (timeoutMs = 60_000, isAborted: () => boolean = () => false): Promise<number> => {
       const deadline = Date.now() + timeoutMs;
-      while (Date.now() < deadline && (await queue.size()) > 0) {
+      while (!isAborted() && Date.now() < deadline && (await queue.size()) > 0) {
         const r = await flush();
         if (r.kind === 'retry' || r.kind === 'unauthorized' || r.kind === 'stopped') break;
       }
@@ -147,7 +159,7 @@ export function useDriverTracking(tripId: string, status: TripStatus) {
 
   // Lấy GPS khi chuyến đang chạy và tab này giữ khoá
   useEffect(() => {
-    if (status !== 'active' || tabLock !== 'held') return;
+    if (status !== 'active' || tabLock !== 'held' || tripNotActive) return;
     if (!('geolocation' in navigator)) {
       setGeoProblem('unavailable');
       return;
@@ -183,11 +195,11 @@ export function useDriverTracking(tripId: string, status: TripStatus) {
       clearInterval(heartbeat);
       release();
     };
-  }, [status, tabLock, queue]);
+  }, [status, tabLock, tripNotActive, queue]);
 
-  // Gửi hàng đợi mỗi 3 giây (chỉ ở tab giữ khoá)
+  // Gửi hàng đợi mỗi 3 giây (chỉ ở tab giữ khoá, dừng khi chuyến đã kết thúc)
   useEffect(() => {
-    if (tabLock !== 'held') return;
+    if (tabLock !== 'held' || status === 'finished') return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
@@ -207,7 +219,7 @@ export function useDriverTracking(tripId: string, status: TripStatus) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [tabLock, flush, queue]);
+  }, [tabLock, status, flush, queue]);
 
   return {
     tabLock,

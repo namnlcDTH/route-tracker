@@ -32,9 +32,16 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mountedRef = useRef(false);
   const t = useDriverTracking(tripId, status);
 
-  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(confirmTimer.current);
+    };
+  }, []);
 
   const start = async () => {
     setBusy(true);
@@ -51,6 +58,7 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
   };
 
   const doFinish = async () => {
+    if (!mountedRef.current) return;
     const res = await fetch(`/api/trips/${tripId}/finish`, { method: 'POST' });
     if (res.ok) {
       await t.clearQueue().catch(() => undefined);
@@ -71,7 +79,10 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
     setError(null);
     try {
       if (finishStep.kind === 'confirm') {
-        const left = await t.drain();
+        const unmounted = () => !mountedRef.current;
+        const left = await t.drain(60_000, unmounted);
+        // Rời trang trong lúc đang gửi nốt → không tự kết thúc chuyến.
+        if (unmounted()) return;
         if (left > 0) {
           setFinishStep({ kind: 'leftover', count: left });
           return;
