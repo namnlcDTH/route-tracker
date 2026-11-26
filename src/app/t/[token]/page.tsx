@@ -6,7 +6,15 @@ import { buildViewerSnapshot } from '@/lib/viewer/snapshot';
 import { ViewerClient } from './ViewerClient';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Theo dõi chuyến đi', robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  return {
+    title: 'Theo dõi chuyến đi',
+    robots: { index: false, follow: false },
+    manifest: `/t/${token}/manifest.webmanifest`,
+    appleWebApp: { capable: true, title: 'Theo dõi chuyến đi' },
+  };
+}
 
 export default async function ViewerPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
