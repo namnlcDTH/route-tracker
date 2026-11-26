@@ -1,14 +1,21 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { SpeedPanel } from '@/components/SpeedPanel';
+import { NavHud } from '@/components/NavHud';
+import type { MapCamera } from '@/components/TripMap';
+import { TripMapLazy } from '@/components/TripMapLazy';
 import { cumulativeDistances, pointAtDistance } from '@/lib/speed/simulator';
 import type { SpeedRoute } from '@/lib/speed/zones';
+import type { LatLng } from '@/lib/types';
 import { useSpeedAlerts } from './useSpeedAlerts';
 
 const TICK_MS = 500;
 const RATES = [1, 5, 20] as const;
+const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+const NAV_BLUE = '#3d7bff';
+const NO_STOPS: never[] = [];
 
+/** Chạy thử dẫn đường + cảnh báo tốc độ trên tuyến thật mà không gửi vị trí, không đổi trạng thái chuyến. */
 export function SimConsole({ tripId, title, route }: { tripId: string; title: string; route: SpeedRoute }) {
   const cum = useMemo(() => cumulativeDistances(route.geometry), [route]);
   const totalM = cum[cum.length - 1] ?? 0;
@@ -19,14 +26,28 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
   const [speedKmh, setSpeedKmh] = useState(60);
   const [rate, setRate] = useState<number>(1);
   const [distM, setDistM] = useState(0);
+  const [pos, setPos] = useState<LatLng>(() => pointAtDistance(route.geometry, cum, 0));
   const [jumpKm, setJumpKm] = useState('');
+  const [sheetOpen, setSheetOpen] = useState(true);
+  const [camera, setCamera] = useState<MapCamera>({ mode: 'nav', nonce: 0 });
+  const [viewH, setViewH] = useState(800);
+  const [nowMs, setNowMs] = useState(0);
   const sim = useRef({ speedKmh: 60, rate: 1, distM: 0, tMs: 0 });
+
+  useEffect(() => {
+    const onResize = () => setViewH(window.innerHeight);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const emit = () => {
     const s = sim.current;
     const p = pointAtDistance(route.geometry, cum, s.distM);
     push({ lat: p.lat, lng: p.lng, tMs: s.tMs, speedMps: s.speedKmh / 3.6 });
     setDistM(s.distM);
+    setPos(p);
+    setNowMs(Date.now());
   };
 
   useEffect(() => {
@@ -39,6 +60,8 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
       const p = pointAtDistance(route.geometry, cum, s.distM);
       push({ lat: p.lat, lng: p.lng, tMs: s.tMs, speedMps: s.speedKmh / 3.6 });
       setDistM(s.distM);
+      setPos(p);
+      setNowMs(Date.now());
       if (s.distM >= totalM) setRunning(false);
     }, TICK_MS);
     return () => clearInterval(id);
@@ -50,6 +73,7 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
       sim.current.distM = 0;
       emit();
     }
+    if (!running) setCamera((c) => ({ mode: 'nav', nonce: c.nonce + 1 }));
     setRunning((r) => !r);
   };
 
@@ -60,85 +84,123 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
     emit();
   };
 
-  return (
-    <main className="sim mx-auto grid max-w-md gap-5 p-4">
-      <p className="sim-banner">MÔ PHỎNG — không gửi vị trí</p>
-      <h1 className="display text-3xl">{title}</h1>
+  const car = useMemo(() => ({ lat: pos.lat, lng: pos.lng, heading: a.routeBearing }), [pos, a.routeBearing]);
+  const navPad = useMemo(() => ({ top: Math.round(viewH * 0.42), bottom: 110, left: 20, right: 20 }), [viewH]);
+  const remainingM = Math.max(0, totalM - distM);
+  const remainingS = speedKmh > 0 ? remainingM / (speedKmh / 3.6) : null;
+  const etaAt = remainingS !== null && nowMs > 0 ? new Date(nowMs + remainingS * 1000).toISOString() : null;
 
-      <SpeedPanel
-        speedKmh={a.speedKmh}
-        limit={a.limit}
-        offRoute={a.offRoute}
-        overspeed={a.overspeed}
-        muted={a.muted}
-        onToggleMute={a.toggleMute}
-        audioReady={a.audioReady}
-        onEnableAudio={a.unlock}
+  return (
+    <main className="drv is-nav sim-nav">
+      <TripMapLazy
+        geometry={route.geometry}
+        stops={NO_STOPS}
+        car={car}
+        styleUrl={DARK_STYLE}
+        routeColor={NAV_BLUE}
+        camera={camera}
+        padding={navPad}
+        onUserMove={() => setCamera((c) => (c.mode === 'free' ? c : { mode: 'free', nonce: c.nonce }))}
+        navControl={false}
+        navBearing={a.routeBearing}
+        navSpeedKmh={speedKmh}
+        buildings3d
+        className="drv-map"
       />
 
-      <p className="num text-center text-2xl">
-        km {(distM / 1000).toFixed(2)} <span className="muted">/ {(totalM / 1000).toFixed(2)}</span>
-      </p>
+      <NavHud
+        backHref={`/trips/${tripId}/drive`}
+        guidance={a.guidance}
+        stopNames={route.stopNames}
+        fallbackStop={null}
+        bannerMessage={
+          distM >= totalM && totalM > 0 ? 'Đã tới cuối tuyến mô phỏng' : 'Bấm “Bắt đầu mô phỏng” trong bảng dưới'
+        }
+        offRoute={a.offRoute}
+        speedKmh={a.speedKmh}
+        limit={a.limit}
+        overspeed={a.overspeed}
+        etaAt={etaAt}
+        remainingS={remainingS}
+        remainingM={remainingM}
+        muted={a.muted}
+        audioReady={a.audioReady}
+        onToggleMute={a.toggleMute}
+        onEnableAudio={a.unlock}
+        following={camera.mode === 'nav'}
+        onFollow={() => setCamera((c) => ({ mode: 'nav', nonce: c.nonce + 1 }))}
+        onOverview={() => setCamera((c) => ({ mode: 'overview', nonce: c.nonce + 1 }))}
+        sheetOpen={sheetOpen}
+        onToggleSheet={() => setSheetOpen((o) => !o)}
+      />
 
-      <button type="button" onClick={toggle} className="btn-primary w-full">
-        {running ? 'Tạm dừng' : 'Bắt đầu mô phỏng'}
-      </button>
+      <section id="drv-sheet" className="drv-sheet is-nav sim" hidden={!sheetOpen}>
+        <p className="sim-banner">MÔ PHỎNG — không gửi vị trí</p>
+        <h1 className="display text-2xl">{title}</h1>
 
-      <label className="block">
-        <span>Tốc độ: {speedKmh} km/h</span>
-        <input
-          type="range"
-          min={0}
-          max={140}
-          step={5}
-          value={speedKmh}
-          aria-label="Tốc độ mô phỏng"
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            sim.current.speedKmh = v;
-            setSpeedKmh(v);
-          }}
-          className="w-full accent-[#ffb627]"
-        />
-      </label>
+        <p className="num text-center text-2xl">
+          km {(distM / 1000).toFixed(2)} <span className="muted">/ {(totalM / 1000).toFixed(2)}</span>
+        </p>
 
-      <label className="flex items-center gap-2">
-        <span>Tua</span>
-        <select
-          aria-label="Tua"
-          value={rate}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            sim.current.rate = v;
-            setRate(v);
-          }}
-          className="input min-h-0 py-1"
-        >
-          {RATES.map((r) => (
-            <option key={r} value={r}>
-              x{r}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="flex items-center gap-2">
-        <input
-          inputMode="decimal"
-          aria-label="Nhảy tới km"
-          placeholder="km"
-          value={jumpKm}
-          onChange={(e) => setJumpKm(e.target.value)}
-          className="input num w-28"
-        />
-        <button type="button" onClick={jump} className="btn-secondary">
-          Nhảy
+        <button type="button" onClick={toggle} className="btn-primary w-full">
+          {running ? 'Tạm dừng' : 'Bắt đầu mô phỏng'}
         </button>
-      </div>
 
-      <a href={`/trips/${tripId}/drive`} className="textlink text-center">
-        Về trang tài xế thật
-      </a>
+        <label className="block">
+          <span>Tốc độ: {speedKmh} km/h</span>
+          <input
+            type="range"
+            min={0}
+            max={140}
+            step={5}
+            value={speedKmh}
+            aria-label="Tốc độ mô phỏng"
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              sim.current.speedKmh = v;
+              setSpeedKmh(v);
+            }}
+            className="w-full accent-[#ffb627]"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2">
+            <span>Tua</span>
+            <select
+              aria-label="Tua"
+              value={rate}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.current.rate = v;
+                setRate(v);
+              }}
+              className="input min-h-0 py-1"
+            >
+              {RATES.map((r) => (
+                <option key={r} value={r}>
+                  x{r}
+                </option>
+              ))}
+            </select>
+          </label>
+          <input
+            inputMode="decimal"
+            aria-label="Nhảy tới km"
+            placeholder="km"
+            value={jumpKm}
+            onChange={(e) => setJumpKm(e.target.value)}
+            className="input num w-24"
+          />
+          <button type="button" onClick={jump} className="btn-secondary">
+            Nhảy
+          </button>
+        </div>
+
+        <a href={`/trips/${tripId}/drive`} className="textlink text-center">
+          Về trang tài xế thật
+        </a>
+      </section>
     </main>
   );
 }
