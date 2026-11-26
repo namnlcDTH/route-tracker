@@ -1,19 +1,36 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { TripStatus } from '@/lib/db/mappers';
-import { kmText } from '@/lib/viewer/format';
+import type { LngLat } from '@/lib/types';
+import { hhmm, kmText } from '@/lib/viewer/format';
 import type { SpeedRoute } from '@/lib/speed/zones';
 import { SpeedPanel } from '@/components/SpeedPanel';
+import { RouteRibbon } from '@/components/RouteRibbon';
+import { TripMapLazy } from '@/components/TripMapLazy';
+import type { MapCamera } from '@/components/TripMap';
 import { SpeedAlerts } from './SpeedAlerts';
 import { useDriverTracking } from './useDriverTracking';
 
 const CONFIRM_RESET_MS = 5_000;
+const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+const ROUTE_AMBER = '#ffb627';
+
+export interface DriverStop {
+  seq: number;
+  name: string;
+  lat: number;
+  lng: number;
+  dwellMin: number;
+  /** Quãng đường từ đầu tuyến tới điểm này (m). */
+  atM: number;
+}
 
 function GeoHelp() {
   return (
-    <div className="rounded border border-red-300 p-3 text-sm">
-      <p className="font-semibold text-red-700">Trình duyệt đang chặn quyền vị trí.</p>
+    <div className="drv-alert is-bad">
+      <p className="font-semibold">Trình duyệt đang chặn quyền vị trí.</p>
       <p>
         <b>iPhone (Safari):</b> Cài đặt → Quyền riêng tư &amp; Bảo mật → Dịch vụ định vị → bật, rồi Cài đặt → Safari →
         Vị trí → Hỏi hoặc Cho phép. Sau đó tải lại trang.
@@ -34,16 +51,27 @@ export function DriverConsole({
   title,
   initialStatus,
   speedRoute,
+  geometry,
+  stops,
+  totalDistanceM,
 }: {
   tripId: string;
   title: string;
   initialStatus: TripStatus;
   speedRoute: SpeedRoute | null;
+  geometry: LngLat[];
+  stops: DriverStop[];
+  totalDistanceM: number;
 }) {
   const [status, setStatus] = useState<TripStatus>(initialStatus);
   const [finishStep, setFinishStep] = useState<FinishStep>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [camera, setCamera] = useState<MapCamera>({ mode: 'overview', nonce: 0 });
+  const [listOpen, setListOpen] = useState(initialStatus !== 'active');
+  const [pad, setPad] = useState({ top: 120, bottom: 280, left: 28, right: 76 });
+  const headRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(false);
   const t = useDriverTracking(tripId, status);
@@ -56,13 +84,51 @@ export function DriverConsole({
     };
   }, []);
 
+  // Căn tuyến vào phần bản đồ không bị đầu trang và bảng che. Điện thoại: bảng nằm dưới;
+  // màn hình rộng: bảng nổi bên trái (xem CSS @media) nên chừa lề trái thay vì lề dưới.
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    const sheet = sheetRef.current;
+    if (!head || !sheet) return;
+    const measure = () =>
+      setPad((p) => {
+        const s = sheet.getBoundingClientRect();
+        const floating = s.left > 0;
+        const next = {
+          top: Math.round(head.getBoundingClientRect().bottom) + 12,
+          bottom: floating ? 32 : Math.round(window.innerHeight - s.top) + 12,
+          left: floating ? Math.round(s.right) + 24 : 28,
+          right: 76,
+        };
+        return p.top === next.top && p.bottom === next.bottom && p.left === next.left ? p : next;
+      });
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(head);
+    ro?.observe(sheet);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
+  const showOverview = () => setCamera((c) => ({ mode: 'overview', nonce: c.nonce + 1 }));
+  const followCar = () => setCamera((c) => ({ mode: 'follow', nonce: c.nonce + 1 }));
+  // Người dùng tự kéo/zoom → thả tự do, không giật bản đồ về nữa.
+  const onUserMove = () => setCamera((c) => (c.mode === 'free' ? c : { mode: 'free', nonce: c.nonce }));
+
   const start = async () => {
     setBusy(true);
     setError(null);
     try {
       const res = await fetch(`/api/trips/${tripId}/start`, { method: 'POST' });
-      if (res.ok) setStatus('active');
-      else setError((await res.json().catch(() => ({}))).message ?? 'Không bắt đầu được chuyến.');
+      if (res.ok) {
+        setStatus('active');
+        setListOpen(false);
+      } else {
+        setError((await res.json().catch(() => ({}))).message ?? 'Không bắt đầu được chuyến.');
+      }
     } catch {
       setError('Không bắt đầu được chuyến. Kiểm tra kết nối mạng.');
     } finally {
@@ -76,6 +142,8 @@ export function DriverConsole({
     if (res.ok) {
       await t.clearQueue().catch(() => undefined);
       setStatus('finished');
+      setListOpen(true);
+      showOverview();
     } else {
       setError((await res.json().catch(() => ({}))).message ?? 'Không kết thúc được chuyến.');
     }
@@ -110,51 +178,128 @@ export function DriverConsole({
     }
   };
 
+  const progress = t.server?.progress;
   const nextStop = t.server?.nextStop;
   const otherTab = t.tabLock === 'other-tab';
+  const active = status === 'active';
+  const finished = status === 'finished';
+  const nextSeq = active ? (progress?.nextStopSeq ?? null) : finished ? stops.length : null;
+  const doneM = finished ? totalDistanceM : (progress?.distanceDoneM ?? 0);
+  const speedKmh = t.gpsSpeedKmh ?? progress?.speedKmh ?? null;
+
+  const gps = t.gpsPos;
+  const car = useMemo(() => {
+    if (gps) return gps;
+    if (progress && progress.lat !== null && progress.lng !== null)
+      return { lat: progress.lat, lng: progress.lng, heading: progress.heading };
+    return null;
+  }, [gps, progress]);
+  const totalDwellMin = stops.reduce((n, s) => n + s.dwellMin, 0);
+  const mapStops = useMemo(() => stops.map(({ seq, name, lat, lng }) => ({ seq, name, lat, lng })), [stops]);
+
   const finishLabel =
     finishStep.kind === 'leftover'
       ? 'Kết thúc dù còn điểm chưa gửi'
       : finishStep.kind === 'confirm'
         ? 'Bấm lần nữa để kết thúc'
         : 'Kết thúc chuyến';
+  const statusChip = status === 'planned' ? 'Chưa khởi hành' : active ? 'Đang chạy' : 'Đã kết thúc';
 
   return (
-    <main className="mx-auto max-w-md space-y-4 p-4">
-      <h1 className="text-lg font-semibold">{title}</h1>
+    <main className="drv" style={{ '--drv-sheet-h': `${pad.bottom}px` } as CSSProperties}>
+      <TripMapLazy
+        geometry={geometry}
+        stops={mapStops}
+        car={active ? car : null}
+        styleUrl={DARK_STYLE}
+        routeColor={ROUTE_AMBER}
+        nextStopSeq={nextSeq}
+        camera={camera}
+        padding={pad}
+        onUserMove={onUserMove}
+        navControl={false}
+        className="drv-map"
+      />
 
-      {otherTab && (
-        <p className="rounded border border-amber-300 p-3 text-amber-800">Trang tài xế của chuyến này đang mở ở tab khác.</p>
-      )}
+      <div ref={headRef} className="drv-head">
+        <div className="drv-titlebar">
+          <Link href={`/trips/${tripId}`} className="drv-back" aria-label="Về trang chuyến">
+            ←
+          </Link>
+          <h1 className="drv-title">{title}</h1>
+          <span className={`drv-chip is-${status}`}>{statusChip}</span>
+        </div>
 
-      {t.sessionExpired && (
-        <p className="rounded border border-red-300 p-3 text-red-700">
-          Phiên đăng nhập đã hết hạn.{' '}
-          <a href="/login" target="_blank" rel="noopener" className="underline">
-            Đăng nhập lại
-          </a>
-        </p>
-      )}
+        {active && !otherTab && (
+          <section className="drv-next" aria-live="polite">
+            {t.server?.atFinalStop ? (
+              <p className="drv-next-name">Bạn đã đến nơi — Kết thúc chuyến?</p>
+            ) : nextStop ? (
+              <>
+                <div className="drv-next-badge">{nextStop.seq + 1}</div>
+                <div className="drv-next-body">
+                  <p className="drv-kicker">Điểm tiếp theo</p>
+                  <p className="drv-next-name">{nextStop.name}</p>
+                </div>
+                <div className="drv-next-dist">
+                  {(nextStop.remainingM / 1000).toFixed(1)}
+                  <small>km</small>
+                </div>
+              </>
+            ) : t.server ? (
+              <p className="drv-next-name">Đã qua điểm cuối — Kết thúc chuyến?</p>
+            ) : (
+              <p className="drv-next-wait">Đang chờ vị trí đầu tiên…</p>
+            )}
+          </section>
+        )}
+        {active && progress?.offRoute && <p className="drv-offroute">Đang lệch khỏi lộ trình</p>}
+      </div>
 
-      {t.storageError && <p className="text-red-700">Không lưu được vị trí trên máy.</p>}
-
-      {status === 'planned' && (
-        <button onClick={start} disabled={busy || t.tabLock !== 'held'} className="btn-primary w-full">
-          Bắt đầu chuyến
+      <div className="drv-camera" role="group" aria-label="Khung nhìn bản đồ" style={{ bottom: pad.bottom }}>
+        <button type="button" onClick={showOverview} aria-pressed={camera.mode === 'overview'} className="drv-cam-btn">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
+            <path d="M7.5 15.5c2-5 3.5 1 5.5-3s3-2 3.5-3" />
+          </svg>
+          <span>Toàn tuyến</span>
         </button>
-      )}
+        {active && (
+          <button
+            type="button"
+            onClick={followCar}
+            disabled={!car}
+            aria-pressed={camera.mode === 'follow'}
+            className="drv-cam-btn"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <circle cx="12" cy="12" r="3.5" />
+              <path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" />
+            </svg>
+            <span>Theo xe</span>
+          </button>
+        )}
+      </div>
 
-      {status === 'active' && !otherTab && (
-        <>
-          {speedRoute ? (
-            <SpeedAlerts
-              route={speedRoute}
-              active={t.tabLock === 'held'}
-              fallbackSpeedKmh={t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null}
-            />
+      <section ref={sheetRef} className="drv-sheet">
+        {otherTab && <p className="drv-alert is-warn">Trang tài xế của chuyến này đang mở ở tab khác.</p>}
+        {t.sessionExpired && (
+          <p className="drv-alert is-bad">
+            Phiên đăng nhập đã hết hạn.{' '}
+            <a href="/login" target="_blank" rel="noopener" className="underline">
+              Đăng nhập lại
+            </a>
+          </p>
+        )}
+        {t.storageError && <p className="drv-alert is-bad">Không lưu được vị trí trên máy.</p>}
+
+        {active &&
+          !otherTab &&
+          (speedRoute ? (
+            <SpeedAlerts route={speedRoute} active={t.tabLock === 'held'} fallbackSpeedKmh={speedKmh} variant="hud" />
           ) : (
             <SpeedPanel
-              speedKmh={t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null}
+              speedKmh={speedKmh}
               limit={null}
               offRoute={false}
               overspeed={false}
@@ -162,56 +307,133 @@ export function DriverConsole({
               onToggleMute={() => undefined}
               audioReady
               onEnableAudio={() => undefined}
+              variant="hud"
             />
-          )}
-          <div className="rounded border p-3">
-            {t.server?.atFinalStop ? (
-              <p className="font-semibold">Bạn đã đến nơi — Kết thúc chuyến?</p>
-            ) : nextStop ? (
-              <p>
-                Điểm tiếp theo: <b>{nextStop.seq + 1}. {nextStop.name}</b> — còn {kmText(nextStop.remainingM)}
-              </p>
-            ) : t.server ? (
-              <p className="font-semibold">Đã qua điểm cuối — Kết thúc chuyến?</p>
-            ) : (
-              <p>Đang chờ vị trí đầu tiên…</p>
-            )}
-            {t.server?.progress.offRoute && <p className="text-amber-700">Đang lệch khỏi lộ trình</p>}
-          </div>
-          <p data-testid="send-status" className="text-sm">
-            {t.pending === 0
-              ? `Đã gửi${t.lastSentAt ? ` lúc ${new Date(t.lastSentAt).toLocaleTimeString('vi-VN')}` : ''}`
-              : `Đang chờ gửi ${t.pending} điểm`}
-          </p>
-          {t.serverIgnoring && (
-            <p className="text-amber-700">Máy chủ đang bỏ qua vị trí — kiểm tra giờ trên điện thoại.</p>
-          )}
-          {t.tripNotActive && <p className="text-red-700">Chuyến không còn ở trạng thái đang chạy.</p>}
-          {t.wakeLockWarning && <p className="text-amber-700">Giữ màn hình bật trong suốt chuyến đi.</p>}
-          {t.geoProblem === 'denied' && <GeoHelp />}
-          {t.geoProblem === 'unavailable' && <p className="text-red-700">Không lấy được vị trí GPS. Kiểm tra GPS của máy.</p>}
-          {finishStep.kind === 'leftover' && (
-            <p className="text-amber-700">
-              Còn {finishStep.count} điểm chưa gửi được. Kết thúc vẫn sẽ xoá chúng.
-            </p>
-          )}
-          <button
-            onClick={finish}
-            disabled={busy || t.tabLock !== 'held'}
-            className={`${finishStep.kind === 'idle' ? 'btn-secondary' : 'btn-danger'} w-full`}
-          >
-            {busy && finishStep.kind === 'confirm' ? 'Đang gửi nốt vị trí…' : finishLabel}
-          </button>
-          {finishStep.kind === 'leftover' && !busy && (
-            <button onClick={() => setFinishStep({ kind: 'idle' })} className="btn-secondary w-full">
-              Chưa kết thúc, tiếp tục gửi
-            </button>
-          )}
-        </>
-      )}
+          ))}
 
-      {status === 'finished' && <p>Chuyến đã kết thúc.</p>}
-      {error && <p className="text-red-700">{error}</p>}
+        <div className="drv-stats">
+          {active ? (
+            <>
+              <div>
+                <p className="drv-kicker">Đã đi</p>
+                <p className="drv-stat">
+                  {(doneM / 1000).toFixed(1)}
+                  <small> km</small>
+                </p>
+              </div>
+              <div>
+                <p className="drv-kicker">Còn lại</p>
+                <p className="drv-stat">
+                  {(Math.max(0, totalDistanceM - doneM) / 1000).toFixed(1)}
+                  <small> km</small>
+                </p>
+              </div>
+              <div>
+                <p className="drv-kicker">Đến đích</p>
+                <p className="drv-stat">{progress?.etaFinalAt ? hhmm(progress.etaFinalAt) : '—'}</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <p className="drv-kicker">Quãng đường</p>
+                <p className="drv-stat">
+                  {(totalDistanceM / 1000).toFixed(1)}
+                  <small> km</small>
+                </p>
+              </div>
+              <div>
+                <p className="drv-kicker">Điểm dừng</p>
+                <p className="drv-stat">{stops.length}</p>
+              </div>
+              <div>
+                <p className="drv-kicker">Nghỉ dự kiến</p>
+                <p className="drv-stat">
+                  {totalDwellMin}
+                  <small> phút</small>
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+
+        <RouteRibbon stops={stops} totalM={totalDistanceM} doneM={doneM} nextSeq={nextSeq} />
+
+        <button
+          type="button"
+          className="drv-list-toggle"
+          aria-expanded={listOpen}
+          aria-controls="drv-stops"
+          onClick={() => setListOpen((o) => !o)}
+        >
+          <span>Lộ trình · {stops.length} điểm</span>
+          <span aria-hidden>{listOpen ? '▾' : '▸'}</span>
+        </button>
+        {listOpen && (
+          <ol id="drv-stops" className="drv-stops">
+            {stops.map((s) => {
+              const state = nextSeq !== null && s.seq < nextSeq ? 'is-done' : s.seq === nextSeq ? 'is-next' : '';
+              const ahead = s.atM - doneM;
+              return (
+                <li key={s.seq} className={state}>
+                  <span className="drv-stop-num">{s.seq + 1}</span>
+                  <span className="drv-stop-name">
+                    {s.name}
+                    {s.dwellMin > 0 && <small> · nghỉ {s.dwellMin} phút</small>}
+                  </span>
+                  <span className="drv-stop-km">
+                    {state === 'is-done' ? 'Đã qua' : active && ahead > 0 ? `còn ${kmText(ahead)}` : kmText(s.atM)}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {active && !otherTab && (
+          <>
+            <p data-testid="send-status" className="drv-send">
+              <span className={`drv-dot ${t.pending === 0 ? 'is-ok' : 'is-wait'}`} aria-hidden />
+              {t.pending === 0
+                ? `Đã gửi${t.lastSentAt ? ` lúc ${new Date(t.lastSentAt).toLocaleTimeString('vi-VN')}` : ''}`
+                : `Đang chờ gửi ${t.pending} điểm`}
+            </p>
+            {t.serverIgnoring && (
+              <p className="drv-alert is-warn">Máy chủ đang bỏ qua vị trí — kiểm tra giờ trên điện thoại.</p>
+            )}
+            {t.tripNotActive && <p className="drv-alert is-bad">Chuyến không còn ở trạng thái đang chạy.</p>}
+            {t.wakeLockWarning && <p className="drv-alert is-warn">Giữ màn hình bật trong suốt chuyến đi.</p>}
+            {t.geoProblem === 'denied' && <GeoHelp />}
+            {t.geoProblem === 'unavailable' && (
+              <p className="drv-alert is-bad">Không lấy được vị trí GPS. Kiểm tra GPS của máy.</p>
+            )}
+            {finishStep.kind === 'leftover' && (
+              <p className="drv-alert is-warn">Còn {finishStep.count} điểm chưa gửi được. Kết thúc vẫn sẽ xoá chúng.</p>
+            )}
+            <button
+              onClick={finish}
+              disabled={busy || t.tabLock !== 'held'}
+              className={`drv-btn ${finishStep.kind === 'idle' ? 'is-ghost' : 'is-stop'}`}
+            >
+              {busy && finishStep.kind === 'confirm' ? 'Đang gửi nốt vị trí…' : finishLabel}
+            </button>
+            {finishStep.kind === 'leftover' && !busy && (
+              <button onClick={() => setFinishStep({ kind: 'idle' })} className="drv-btn is-ghost">
+                Chưa kết thúc, tiếp tục gửi
+              </button>
+            )}
+          </>
+        )}
+
+        {status === 'planned' && (
+          <button onClick={start} disabled={busy || t.tabLock !== 'held'} className="drv-btn is-go">
+            Bắt đầu chuyến
+          </button>
+        )}
+
+        {finished && <p className="drv-done">Chuyến đã kết thúc.</p>}
+        {error && <p className="drv-alert is-bad">{error}</p>}
+      </section>
     </main>
   );
 }

@@ -19,7 +19,7 @@ const db = () => createSupabaseAdmin();
 const TRIP_META_COLUMNS =
   'id,owner_id,title,source_url,status,share_token,planned_start_at,started_at,finished_at,total_distance_m,total_duration_s,created_at';
 
-export type TripListItem = Pick<TripRow, 'id' | 'title' | 'status' | 'created_at' | 'started_at'>;
+export type TripListItem = Pick<TripRow, 'id' | 'title' | 'status' | 'created_at' | 'started_at' | 'total_distance_m' | 'total_duration_s'>;
 export type NewTripRow = Pick<
   TripRow,
   'owner_id' | 'title' | 'source_url' | 'planned_start_at' | 'share_token' | 'route' | 'total_distance_m' | 'total_duration_s'
@@ -30,7 +30,7 @@ export async function listTrips(ownerId: string): Promise<TripListItem[]> {
   const rows = must<TripListItem[]>(
     await db()
       .from('trips')
-      .select('id,title,status,created_at,started_at')
+      .select('id,title,status,created_at,started_at,total_distance_m,total_duration_s')
       .eq('owner_id', ownerId)
       .order('created_at', { ascending: false }),
   );

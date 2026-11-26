@@ -9,10 +9,12 @@ export function SpeedAlerts({
   route,
   active,
   fallbackSpeedKmh,
+  variant,
 }: {
   route: SpeedRoute;
   active: boolean;
   fallbackSpeedKmh: number | null;
+  variant?: 'default' | 'hud';
 }) {
   const a = useSpeedAlerts(route);
   useGpsSpeedFixes(active, a.push);
@@ -26,6 +28,7 @@ export function SpeedAlerts({
       onToggleMute={a.toggleMute}
       audioReady={a.audioReady}
       onEnableAudio={a.unlock}
+      variant={variant}
     />
   );
 }

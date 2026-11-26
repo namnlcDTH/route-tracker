@@ -43,3 +43,6 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# chép từ node_modules/maplibre-gl lúc cài/chạy (scripts/copy-maplibre-worker.mjs)
+/public/maplibre-gl-worker.mjs

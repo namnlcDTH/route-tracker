@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { RouteRibbon } from '@/components/RouteRibbon';
 import { TripMapLazy } from '@/components/TripMapLazy';
+import { BrandMark } from '@/components/ui/Brand';
 import { channelName, SNAPSHOT_EVENT } from '@/lib/realtime/channel';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import type { LngLat } from '@/lib/types';
-import { hhmm, kmText, signalText } from '@/lib/viewer/format';
+import { durationText, hhmm, kmText, signalText } from '@/lib/viewer/format';
 import { applySnapshot } from '@/lib/viewer/merge';
 import type { ViewerSnapshot } from '@/lib/viewer/snapshot';
 import { stopStatusText } from '@/lib/viewer/timeline';
@@ -14,7 +16,18 @@ import { NotifyButton } from './NotifyButton';
 
 const POLL_MS = 15_000;
 
-export function ViewerClient({ token, geometry, initial }: { token: string; geometry: LngLat[] | null; initial: ViewerSnapshot }) {
+export function ViewerClient({
+  token,
+  geometry,
+  stopAtM,
+  initial,
+}: {
+  token: string;
+  geometry: LngLat[] | null;
+  /** Quãng đường từ đầu tuyến tới từng điểm dừng (m), theo seq; rỗng khi chuyến đã xong. */
+  stopAtM: number[];
+  initial: ViewerSnapshot;
+}) {
   const [snap, setSnap] = useState(initial);
   const [now, setNow] = useState(() => Date.now());
   const [expired, setExpired] = useState(false);
@@ -86,16 +99,20 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
   );
 
   const expiredBanner = expired && (
-    <p role="alert" className="rounded border border-red-300 p-3 text-red-700">
+    <p role="alert" className="note is-bad">
       Link theo dõi này không còn hiệu lực.
     </p>
   );
 
   if (snap.status === 'finished') {
     return (
-      <main className="mx-auto max-w-2xl space-y-4 p-4">
+      <main className="shell viewer-finished">
+        <ViewerBrand />
         {expiredBanner}
-        <h1 className="text-xl font-semibold">{snap.title}</h1>
+        <header className="rise grid gap-3">
+          <span className="pill is-finished">Đã đến nơi</span>
+          <h1 className="display text-[clamp(40px,8vw,84px)]">{snap.title}</h1>
+        </header>
         <FinishedSummary snap={snap} />
       </main>
     );
@@ -103,60 +120,129 @@ export function ViewerClient({ token, geometry, initial }: { token: string; geom
 
   const signal = signalText(p?.lastFixAt ?? null, now);
   const nextStop = p && p.nextStopSeq !== null ? snap.stops[p.nextStopSeq] : null;
+  const active = snap.status === 'active' && p !== null;
+  const ribbonStops = snap.stops.map((s) => ({ seq: s.seq, atM: stopAtM[s.seq] ?? 0 }));
+  const remainingM = p ? Math.max(0, snap.totalDistanceM - p.distanceDoneM) : snap.totalDistanceM;
 
   return (
-    <main className="mx-auto max-w-2xl space-y-4 p-4">
-      {expiredBanner}
-      <header>
-        <h1 className="text-xl font-semibold">{snap.title}</h1>
-        <p data-testid="signal" className={signal.lost ? 'font-semibold text-red-700' : 'text-sm text-slate-500'}>
-          {snap.status === 'planned' ? 'Chưa khởi hành' : signal.text}
-        </p>
-        {p?.offRoute && <p className="text-amber-700">Xe đang đi khác lộ trình dự kiến</p>}
-      </header>
-      <NotifyButton token={token} />
+    <div className="viewer">
+      <div className="viewer-map">
+        <TripMapLazy geometry={geometry} stops={mapStops} car={car} nextStopSeq={p?.nextStopSeq ?? null} className="h-full w-full" />
+      </div>
 
-      {snap.status === 'active' && p && (
-        <dl className="grid grid-cols-2 gap-3 text-sm">
-          <div>
-            <dt className="label">Đã đi</dt>
-            <dd className="text-lg font-semibold">
-              {kmText(p.distanceDoneM)} / {kmText(snap.totalDistanceM)}
-            </dd>
-          </div>
-          <div>
-            <dt className="label">Tốc độ</dt>
-            <dd className="text-lg font-semibold">{p.speedKmh === null ? '--' : Math.round(p.speedKmh)} km/h</dd>
-          </div>
-          <div>
-            <dt className="label">Điểm tiếp theo</dt>
-            <dd>
-              {nextStop ? `${nextStop.seq + 1}. ${nextStop.name}` : '—'}
-              {p.etaNextAt && <b> · {hhmm(p.etaNextAt)}{signal.lost && ' (ước tính)'}</b>}
-            </dd>
-          </div>
-          <div>
-            <dt className="label">Dự kiến đến đích</dt>
-            <dd className="text-lg font-semibold">
-              {p.etaFinalAt ? hhmm(p.etaFinalAt) : '—'}
-              {p.etaFinalAt && signal.lost && <span className="text-sm font-normal"> (ước tính, chưa cập nhật)</span>}
-            </dd>
-          </div>
-        </dl>
-      )}
+      <main className="viewer-panel">
+        <ViewerBrand />
+        {expiredBanner}
 
-      <TripMapLazy geometry={geometry} stops={mapStops} car={car} className="h-[55vh] w-full rounded" />
+        <header className="grid gap-3">
+          <span className={`pill is-${snap.status}`}>{snap.status === 'active' ? 'Đang trên đường' : 'Chưa khởi hành'}</span>
+          <h1 className="display text-[clamp(34px,6vw,52px)]">{snap.title}</h1>
+          {snap.status === 'active' && (
+            <p data-testid="signal" className={`signal ${signal.lost ? 'is-lost' : p?.lastFixAt ? 'is-live' : ''}`}>
+              {signal.text}
+            </p>
+          )}
+          {snap.status === 'planned' && (
+            <p data-testid="signal" className="signal">
+              Chưa khởi hành
+            </p>
+          )}
+          {p?.offRoute && <p className="note is-warn">Xe đang đi khác lộ trình dự kiến.</p>}
+        </header>
 
-      <ol className="space-y-2">
-        {snap.stops.map((s) => (
-          <li key={s.seq} data-testid={`timeline-${s.seq}`} className="flex justify-between gap-2 border-b pb-1">
-            <span>
-              {s.seq + 1}. {s.name}
+        {active ? (
+          <section className="eta" aria-label="Dự kiến đến đích">
+            <span className="kicker">Dự kiến đến đích</span>
+            <span className="eta-time num">{p.etaFinalAt ? hhmm(p.etaFinalAt) : '--:--'}</span>
+            <span className="muted text-sm">
+              còn {kmText(remainingM)}
+              {p.etaFinalAt && signal.lost && ' · ước tính, chưa cập nhật'}
             </span>
-            <span className="shrink-0 text-sm text-slate-600">{stopStatusText(s, snap)}</span>
-          </li>
-        ))}
-      </ol>
-    </main>
+          </section>
+        ) : (
+          <section className="eta" aria-label="Lịch trình">
+            <span className="kicker">{snap.plannedStartAt ? 'Dự kiến xuất phát' : 'Tổng quãng đường'}</span>
+            <span className="eta-time num">{snap.plannedStartAt ? hhmm(snap.plannedStartAt) : kmText(snap.totalDistanceM)}</span>
+            <span className="muted text-sm">
+              {kmText(snap.totalDistanceM)} · khoảng {durationText(snap.totalDurationS)} chạy xe
+            </span>
+          </section>
+        )}
+
+        {active && nextStop && (
+          <section className="nextstop" aria-label="Điểm tiếp theo">
+            <span className="kmpost is-next">{nextStop.seq + 1}</span>
+            <div className="min-w-0">
+              <span className="kicker">Điểm tiếp theo</span>
+              <p className="nextstop-name">{nextStop.name}</p>
+            </div>
+            {p.etaNextAt && (
+              <span className="nextstop-eta num">
+                {hhmm(p.etaNextAt)}
+                {signal.lost && <small> ước tính</small>}
+              </span>
+            )}
+          </section>
+        )}
+
+        {active && (
+          <div className="stats">
+            <div>
+              <span className="kicker">Đã đi</span>
+              <span className="stat-value">
+                {(p.distanceDoneM / 1000).toFixed(1)}
+                <small>/ {kmText(snap.totalDistanceM)}</small>
+              </span>
+            </div>
+            <div>
+              <span className="kicker">Tốc độ</span>
+              <span className="stat-value">
+                {p.speedKmh === null ? '--' : Math.round(p.speedKmh)}
+                <small>km/h</small>
+              </span>
+            </div>
+          </div>
+        )}
+
+        <RouteRibbon
+          stops={ribbonStops}
+          totalM={snap.totalDistanceM}
+          doneM={active ? p.distanceDoneM : null}
+          nextSeq={p?.nextStopSeq ?? null}
+        />
+
+        <NotifyButton token={token} />
+
+        <section aria-labelledby="timeline-title">
+          <h2 id="timeline-title" className="kicker mb-1">
+            Lịch trình
+          </h2>
+          <ol className="milestones">
+            {snap.stops.map((s) => {
+              const done = p?.nextStopSeq !== null && p?.nextStopSeq !== undefined && s.seq < p.nextStopSeq;
+              const next = s.seq === p?.nextStopSeq;
+              return (
+                <li key={s.seq} data-testid={`timeline-${s.seq}`} className={done ? 'is-done' : ''}>
+                  <span className={`kmpost ${done ? 'is-done' : next ? 'is-next' : ''}`}>{s.seq + 1}</span>
+                  <div className="milestone-body">
+                    <p className="milestone-name">{s.name}</p>
+                    <p className="milestone-meta">{stopStatusText(s, snap)}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function ViewerBrand() {
+  return (
+    <div className="viewer-brand">
+      <BrandMark className="h-6 w-6" />
+      <span className="kicker">Theo dõi chuyến đi</span>
+    </div>
   );
 }

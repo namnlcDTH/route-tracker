@@ -129,35 +129,39 @@ export function NotifyButton({ token }: { token: string }) {
   };
 
   if (state === 'checking' || state === 'finished') return null;
-  if (state === 'unsupported') return <p className="text-sm text-slate-500">Trình duyệt này không hỗ trợ thông báo.</p>;
+  if (state === 'unsupported') return <p className="muted text-sm">Trình duyệt này không hỗ trợ thông báo.</p>;
   if (state === 'ios-install')
     return (
-      <div className="rounded border border-slate-300 p-3 text-sm" data-testid="ios-install-help">
-        Để nhận thông báo trên iPhone: bấm nút <b>Chia sẻ</b> → <b>Thêm vào MH chính</b>, rồi mở trang từ biểu tượng mới
-        và bấm &quot;Nhận thông báo&quot;.
+      <div className="notify text-sm" data-testid="ios-install-help">
+        <span className="kicker">Thông báo trên iPhone</span>
+        <p>
+          Bấm nút <b>Chia sẻ</b> → <b>Thêm vào MH chính</b>, rồi mở trang từ biểu tượng mới và bấm &quot;Nhận thông
+          báo&quot;.
+        </p>
       </div>
     );
-  if (state === 'denied')
-    return <p className="text-sm text-amber-700">Bạn đã chặn thông báo. Bật lại trong cài đặt trình duyệt.</p>;
+  if (state === 'denied') return <p className="note is-warn">Bạn đã chặn thông báo. Bật lại trong cài đặt trình duyệt.</p>;
 
   return (
-    <div className="space-y-1">
+    <div className={`notify ${state === 'on' ? 'is-on' : ''}`}>
       {state === 'on' ? (
-        <div className="flex items-center gap-3">
-          <span>🔔 Đã bật thông báo</span>
-          <button type="button" onClick={disable} className="btn-secondary px-3 py-1 text-sm">
+        <div className="notify-row">
+          <span className="font-medium">🔔 Đã bật thông báo</span>
+          <button type="button" onClick={disable} className="btn-secondary btn-sm">
             Tắt thông báo
           </button>
         </div>
       ) : (
         <>
-          <button type="button" onClick={enable} disabled={state === 'busy'} className="btn-primary">
-            Nhận thông báo
-          </button>
-          <p className="text-sm text-slate-500">Báo khi khởi hành, đến/rời điểm dừng và sắp đến nơi.</p>
+          <div className="notify-row">
+            <p className="muted text-sm">Báo khi khởi hành, đến/rời điểm dừng và sắp đến nơi.</p>
+            <button type="button" onClick={enable} disabled={state === 'busy'} className="btn-primary btn-sm">
+              Nhận thông báo
+            </button>
+          </div>
         </>
       )}
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="note is-bad">{error}</p>}
     </div>
   );
 }

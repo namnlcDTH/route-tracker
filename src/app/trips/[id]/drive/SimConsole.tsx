@@ -61,9 +61,9 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
   };
 
   return (
-    <main className="mx-auto max-w-md space-y-4 p-4">
-      <p className="rounded bg-amber-400 p-2 text-center font-bold text-black">MÔ PHỎNG — không gửi vị trí</p>
-      <h1 className="text-lg font-semibold">{title}</h1>
+    <main className="sim mx-auto grid max-w-md gap-5 p-4">
+      <p className="sim-banner">MÔ PHỎNG — không gửi vị trí</p>
+      <h1 className="display text-3xl">{title}</h1>
 
       <SpeedPanel
         speedKmh={a.speedKmh}
@@ -76,8 +76,8 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
         onEnableAudio={a.unlock}
       />
 
-      <p className="text-center tabular-nums">
-        km {(distM / 1000).toFixed(2)} / {(totalM / 1000).toFixed(2)}
+      <p className="num text-center text-2xl">
+        km {(distM / 1000).toFixed(2)} <span className="muted">/ {(totalM / 1000).toFixed(2)}</span>
       </p>
 
       <button type="button" onClick={toggle} className="btn-primary w-full">
@@ -98,7 +98,7 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
             sim.current.speedKmh = v;
             setSpeedKmh(v);
           }}
-          className="w-full"
+          className="w-full accent-[#ffb627]"
         />
       </label>
 
@@ -112,7 +112,7 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
             sim.current.rate = v;
             setRate(v);
           }}
-          className="rounded border p-1"
+          className="input min-h-0 py-1"
         >
           {RATES.map((r) => (
             <option key={r} value={r}>
@@ -129,14 +129,14 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
           placeholder="km"
           value={jumpKm}
           onChange={(e) => setJumpKm(e.target.value)}
-          className="w-24 rounded border p-1"
+          className="input num w-28"
         />
         <button type="button" onClick={jump} className="btn-secondary">
           Nhảy
         </button>
       </div>
 
-      <a href={`/trips/${tripId}/drive`} className="block text-center underline">
+      <a href={`/trips/${tripId}/drive`} className="textlink text-center">
         Về trang tài xế thật
       </a>
     </main>

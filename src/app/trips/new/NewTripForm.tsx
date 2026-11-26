@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { TripMapLazy } from '@/components/TripMapLazy';
+import { RouteArt } from '@/components/ui/RouteArt';
 import type { ParsedStop } from '@/lib/types';
 
 interface Row {
@@ -105,78 +106,158 @@ export function NewTripForm() {
     }
   };
 
+  const hasRows = rows.length > 0;
+
   return (
-    <div className="space-y-4">
-      <div className="flex gap-2">
-        <label className="flex-1">
-          <span className="label">Link Google Maps</span>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} className="input w-full" placeholder="https://maps.app.goo.gl/…" />
-        </label>
-        <button onClick={parse} disabled={busy || !url.trim()} className="btn-primary self-end">
-          Đọc link
-        </button>
-      </div>
-      <button onClick={manual} className="text-sm text-blue-700 underline">
-        Nhập điểm thủ công
-      </button>
-      {error && <p className="text-red-700">{error}</p>}
+    <div className="planner">
+      <div className="planner-steps">
+        <section className="card rise rise-2" aria-labelledby="step-1">
+          <StepHead n={1} id="step-1" title="Dán link lịch trình" done={hasRows} />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <label className="flex-1">
+              <span className="label">Link Google Maps</span>
+              <input
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                className="input w-full"
+                placeholder="https://maps.app.goo.gl/…"
+                inputMode="url"
+              />
+            </label>
+            <button onClick={parse} disabled={busy || !url.trim()} className="btn-primary sm:self-end">
+              {busy && !hasRows ? 'Đang đọc…' : 'Đọc link'}
+            </button>
+          </div>
+          <p className="muted mt-3 text-sm">
+            Trong Google Maps: Chỉ đường → Chia sẻ → Sao chép đường liên kết.
+          </p>
+          {!hasRows && (
+            <button onClick={manual} className="textlink mt-2 text-sm">
+              Nhập điểm thủ công
+            </button>
+          )}
+          {error && (
+            <p role="alert" className="note is-bad mt-3">
+              {error}
+            </p>
+          )}
+        </section>
 
-      {rows.length > 0 && (
-        <>
-          <TripMapLazy geometry={null} stops={mapStops} car={null} />
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-slate-500">
-                <th>#</th>
-                <th>Tên điểm</th>
-                <th>Vĩ độ</th>
-                <th>Kinh độ</th>
-                <th>Nghỉ (phút)</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+        {hasRows && (
+          <section className="card rise" aria-labelledby="step-2">
+            <StepHead n={2} id="step-2" title="Kiểm tra điểm dừng" aside={`${rows.length} điểm`} />
+            <ol className="stopedit">
               {rows.map((r, i) => (
-                <tr key={i} data-testid="stop-row">
-                  <td>{i + 1}</td>
-                  <td>
-                    <input aria-label={`Tên điểm ${i + 1}`} value={r.name} onChange={(e) => update(i, { name: e.target.value })} className="input w-full" />
-                  </td>
-                  <td>
-                    <input aria-label={`Vĩ độ ${i + 1}`} value={r.lat} onChange={(e) => update(i, { lat: e.target.value })} className="input w-28" inputMode="decimal" />
-                  </td>
-                  <td>
-                    <input aria-label={`Kinh độ ${i + 1}`} value={r.lng} onChange={(e) => update(i, { lng: e.target.value })} className="input w-28" inputMode="decimal" />
-                  </td>
-                  <td>
-                    <input aria-label={`Nghỉ ${i + 1}`} value={r.dwell} onChange={(e) => update(i, { dwell: e.target.value })} className="input w-16" inputMode="numeric" />
-                  </td>
-                  <td>
-                    <button onClick={() => remove(i)} aria-label={`Xoá điểm ${i + 1}`} className="text-red-700">
-                      ✕
-                    </button>
-                  </td>
-                </tr>
+                <li key={i} data-testid="stop-row" className="stopedit-row">
+                  <span className={`kmpost ${i === 0 || i === rows.length - 1 ? 'is-end' : ''}`}>{i + 1}</span>
+                  <div className="stopedit-fields">
+                    <input
+                      aria-label={`Tên điểm ${i + 1}`}
+                      value={r.name}
+                      onChange={(e) => update(i, { name: e.target.value })}
+                      className="input w-full"
+                      placeholder={i === 0 ? 'Điểm xuất phát' : i === rows.length - 1 ? 'Điểm đến' : 'Điểm dừng'}
+                    />
+                    <div className="stopedit-grid">
+                      <label>
+                        <span className="label">Vĩ độ</span>
+                        <input
+                          aria-label={`Vĩ độ ${i + 1}`}
+                          value={r.lat}
+                          onChange={(e) => update(i, { lat: e.target.value })}
+                          className="input num w-full"
+                          inputMode="decimal"
+                        />
+                      </label>
+                      <label>
+                        <span className="label">Kinh độ</span>
+                        <input
+                          aria-label={`Kinh độ ${i + 1}`}
+                          value={r.lng}
+                          onChange={(e) => update(i, { lng: e.target.value })}
+                          className="input num w-full"
+                          inputMode="decimal"
+                        />
+                      </label>
+                      <label>
+                        <span className="label">Nghỉ (phút)</span>
+                        <input
+                          aria-label={`Nghỉ ${i + 1}`}
+                          value={r.dwell}
+                          onChange={(e) => update(i, { dwell: e.target.value })}
+                          className="input num w-full"
+                          inputMode="numeric"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <button onClick={() => remove(i)} aria-label={`Xoá điểm ${i + 1}`} title="Xoá điểm" className="stopedit-del">
+                    ✕
+                  </button>
+                </li>
               ))}
-            </tbody>
-          </table>
-          <button onClick={add} className="btn-secondary">
-            Thêm điểm
-          </button>
+            </ol>
+            <button onClick={add} className="btn-ghost mt-3 w-full">
+              Thêm điểm
+            </button>
+          </section>
+        )}
 
-          <label className="block">
-            <span className="label">Tiêu đề</span>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} className="input w-full" />
-          </label>
-          <label className="block">
-            <span className="label">Giờ xuất phát dự kiến (không bắt buộc)</span>
-            <input type="datetime-local" value={plannedStart} onChange={(e) => setPlannedStart(e.target.value)} className="input" />
-          </label>
-          <button onClick={create} disabled={busy || rows.length < 2 || !title.trim()} className="btn-primary">
-            {busy ? 'Đang tính đường…' : 'Tạo chuyến'}
-          </button>
-        </>
-      )}
+        {hasRows && (
+          <section className="card rise" aria-labelledby="step-3">
+            <StepHead n={3} id="step-3" title="Đặt tên và khởi hành" />
+            <div className="grid gap-4">
+              <label className="block">
+                <span className="label">Tiêu đề</span>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} className="input w-full" />
+              </label>
+              <label className="block">
+                <span className="label">Giờ xuất phát dự kiến (không bắt buộc)</span>
+                <input
+                  type="datetime-local"
+                  value={plannedStart}
+                  onChange={(e) => setPlannedStart(e.target.value)}
+                  className="input w-full sm:w-auto"
+                />
+              </label>
+              <button
+                onClick={create}
+                disabled={busy || rows.length < 2 || !title.trim()}
+                className="btn-primary w-full sm:w-auto sm:justify-self-start"
+              >
+                {busy ? 'Đang tính đường…' : 'Tạo chuyến'}
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <aside className="planner-map rise rise-3">
+        {hasRows ? (
+          <div className="mapframe planner-mapframe">
+            <TripMapLazy geometry={null} stops={mapStops} car={null} className="h-full w-full" />
+          </div>
+        ) : (
+          <div className="planner-placeholder">
+            <RouteArt />
+            <p className="muted text-sm">Bản đồ các điểm dừng sẽ hiện ở đây sau khi đọc link.</p>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function StepHead({ n, id, title, done, aside }: { n: number; id: string; title: string; done?: boolean; aside?: string }) {
+  return (
+    <div className="step-head">
+      <span className={`step-num num ${done ? 'is-done' : ''}`} aria-hidden="true">
+        {String(n).padStart(2, '0')}
+      </span>
+      <h2 id={id} className="display text-2xl">
+        {title}
+      </h2>
+      {aside && <span className="kicker ml-auto">{aside}</span>}
     </div>
   );
 }

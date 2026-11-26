@@ -18,34 +18,90 @@ export interface CarPosition {
   heading: number | null;
 }
 
+/**
+ * Điều khiển khung nhìn từ bên ngoài. overview: căn toàn tuyến (kèm xe); follow: bám theo xe;
+ * free: người dùng tự kéo, không tự di chuyển. Đổi nonce để căn lại dù mode không đổi.
+ */
+export interface MapCamera {
+  mode: 'overview' | 'follow' | 'free';
+  nonce: number;
+}
+
 interface Props {
   /** null = chưa có tuyến, nối thẳng các điểm dừng */
   geometry: LngLat[] | null;
   stops: MapStop[];
   car: CarPosition | null;
   className?: string;
+  styleUrl?: string;
+  routeColor?: string;
+  /** Điểm dừng sắp tới: các điểm trước đó được đánh dấu đã qua. */
+  nextStopSeq?: number | null;
+  /** Có camera thì bản đồ không tự căn khi tuyến đổi; khung nhìn theo camera. */
+  camera?: MapCamera;
+  /** Phần bản đồ bị lớp phủ che (px), để căn tuyến vào vùng nhìn thấy. */
+  padding?: { top: number; bottom: number; left: number; right: number };
+  /** Người dùng tự kéo/zoom bản đồ. */
+  onUserMove?: () => void;
+  navControl?: boolean;
 }
 
-const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+// Nền bản đồ tối, đồng bộ với giao diện toàn site.
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
+// Worker được chép vào public/ (scripts/copy-maplibre-worker.mjs) vì bundler không mang theo file này.
+maplibregl.setWorkerUrl(`/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
+const FOLLOW_ZOOM = 15;
 const CAR_SVG =
-  '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 2 L20 21 L12 17 L4 21 Z" fill="#dc2626" stroke="#fff" stroke-width="1.5"/></svg>';
+  '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 2 L20 21 L12 17 L4 21 Z" fill="#ffffff" stroke="#0b0e12" stroke-width="1.6"/></svg>';
 
-export function TripMap({ geometry, stops, car, className }: Props) {
+export function TripMap({
+  geometry,
+  stops,
+  car,
+  className,
+  styleUrl = STYLE_URL,
+  routeColor = '#ffb627',
+  nextStopSeq,
+  camera,
+  padding,
+  onUserMove,
+  navControl = true,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const stopMarkers = useRef<maplibregl.Marker[]>([]);
   const carMarker = useRef<maplibregl.Marker | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const onUserMoveRef = useRef(onUserMove);
+  onUserMoveRef.current = onUserMove;
+  const hasCamera = camera !== undefined;
 
   useEffect(() => {
     const map = new maplibregl.Map({
       container: containerRef.current!,
-      style: STYLE_URL,
+      style: styleUrl,
       center: [106.7, 10.8],
       zoom: 5,
+      attributionControl: false,
     });
-    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    if (navControl) {
+      map.addControl(new maplibregl.AttributionControl(), 'bottom-right');
+      map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    } else {
+      // Màn hình toàn bản đồ: ghi nguồn thu thành nút (i) ở góc trái, bấm để xem.
+      map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+      map.once('load', () =>
+        containerRef.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'),
+      );
+    }
     map.on('load', () => setLoaded(true));
+    // Chỉ sự kiện do người dùng (có originalEvent) mới tắt chế độ bám xe.
+    const userMoved = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) onUserMoveRef.current?.();
+    };
+    map.on('dragstart', userMoved);
+    map.on('zoomstart', userMoved);
+    map.on('rotatestart', userMoved);
     mapRef.current = map;
     return () => {
       map.remove();
@@ -53,6 +109,8 @@ export function TripMap({ geometry, stops, car, className }: Props) {
       carMarker.current = null;
       stopMarkers.current = [];
     };
+    // styleUrl/navControl chỉ dùng lúc tạo bản đồ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Tuyến đường + căn khung
@@ -75,17 +133,17 @@ export function TripMap({ geometry, stops, car, className }: Props) {
         type: 'line',
         source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#2563eb', 'line-width': 5, 'line-opacity': 0.8 },
+        paint: { 'line-color': routeColor, 'line-width': 5, 'line-opacity': 0.85 },
       });
     }
-    if (coords.length > 0) {
+    if (!hasCamera && coords.length > 0) {
       const bounds = coords.reduce(
         (b, c) => b.extend(c),
         new maplibregl.LngLatBounds(coords[0], coords[0]),
       );
       map.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 14 });
     }
-  }, [geometry, stops, loaded]);
+  }, [geometry, stops, loaded, routeColor, hasCamera]);
 
   // Marker điểm dừng
   useEffect(() => {
@@ -102,6 +160,47 @@ export function TripMap({ geometry, stops, car, className }: Props) {
         .addTo(map);
     });
   }, [stops, loaded]);
+
+  // Trạng thái điểm dừng: đã qua / sắp tới
+  useEffect(() => {
+    if (nextStopSeq === undefined) return;
+    stopMarkers.current.forEach((m, i) => {
+      const seq = stops[i]?.seq;
+      if (seq === undefined) return;
+      const el = m.getElement();
+      el.classList.toggle('is-done', nextStopSeq === null ? false : seq < nextStopSeq);
+      el.classList.toggle('is-next', seq === nextStopSeq);
+    });
+  }, [nextStopSeq, stops, loaded]);
+
+  // Khung nhìn theo camera. overview chỉ căn khi đổi mode/nonce (không giành lại khi xe chạy);
+  // follow bám theo mỗi lần xe đổi vị trí.
+  const carRef = useRef(car);
+  carRef.current = car;
+  const paddingKey = padding ? `${padding.top},${padding.bottom},${padding.left},${padding.right}` : '';
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || !camera || camera.mode !== 'overview') return;
+    const coords: LngLat[] = geometry ?? stops.map((s) => [s.lng, s.lat]);
+    const c = carRef.current;
+    const all: LngLat[] = c ? [...coords, [c.lng, c.lat]] : coords;
+    if (all.length === 0) return;
+    const bounds = all.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(all[0], all[0]));
+    map.fitBounds(bounds, { padding: padding ?? 40, duration: 600, maxZoom: 15 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera?.mode, camera?.nonce, loaded, geometry, stops, paddingKey]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || !car || camera?.mode !== 'follow') return;
+    map.easeTo({
+      center: [car.lng, car.lat],
+      zoom: Math.max(map.getZoom(), FOLLOW_ZOOM),
+      padding: padding ?? undefined,
+      duration: 800,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera?.mode, camera?.nonce, car, loaded, paddingKey]);
 
   // Marker xe
   useEffect(() => {
@@ -123,5 +222,5 @@ export function TripMap({ geometry, stops, car, className }: Props) {
     carMarker.current.setLngLat([car.lng, car.lat]).setRotation(car.heading ?? 0);
   }, [car, loaded]);
 
-  return <div ref={containerRef} data-testid="trip-map" className={className ?? 'h-80 w-full rounded'} />;
+  return <div ref={containerRef} data-testid="trip-map" className={className ?? 'h-80 w-full'} />;
 }

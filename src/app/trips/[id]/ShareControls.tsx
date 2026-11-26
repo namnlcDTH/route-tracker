@@ -39,18 +39,28 @@ export function ShareControls({ tripId, shareUrl }: { tripId: string; shareUrl: 
   };
 
   return (
-    <section className="space-y-2">
-      <span className="label">Link cho người thân</span>
-      <input readOnly value={shareUrl} data-testid="share-url" className="input w-full" />
-      <div className="flex gap-2">
-        <button onClick={copy} className="btn-secondary">
-          {copied ? 'Đã copy' : 'Copy link chia sẻ'}
+    <section className="card grid gap-3" aria-labelledby="share-title">
+      <h2 id="share-title" className="kicker">
+        Link cho người thân
+      </h2>
+      <p className="muted text-sm">Người nhận xem được vị trí xe, giờ đến dự kiến và nhận thông báo, không cần đăng nhập.</p>
+      <input
+        readOnly
+        value={shareUrl}
+        data-testid="share-url"
+        aria-label="Link chia sẻ"
+        onFocus={(e) => e.currentTarget.select()}
+        className="input num w-full text-[15px]"
+      />
+      <div className="flex flex-wrap gap-2">
+        <button onClick={copy} className={copied ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}>
+          {copied ? 'Đã copy ✓' : 'Copy link chia sẻ'}
         </button>
-        <button onClick={regenerate} disabled={busy} className="btn-secondary">
+        <button onClick={regenerate} disabled={busy} className="btn-ghost btn-sm">
           Tạo lại link chia sẻ
         </button>
       </div>
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="note is-bad">{error}</p>}
     </section>
   );
 }

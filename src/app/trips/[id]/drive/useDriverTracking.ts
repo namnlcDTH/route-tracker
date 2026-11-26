@@ -14,6 +14,12 @@ import { THRESHOLDS } from '@/lib/progress/types';
 export type GeoProblem = null | 'denied' | 'unavailable';
 /** checking: đang xin khoá tab; held: tab này được phép chạy; other-tab: tab khác đang giữ. */
 export type TabLock = 'checking' | 'held' | 'other-tab';
+/** Vị trí GPS mới nhất trên máy (đã lọc sai số), dùng để vẽ xe ngay không chờ máy chủ. */
+export interface GpsPos {
+  lat: number;
+  lng: number;
+  heading: number | null;
+}
 
 const GEO_OPTS: PositionOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 };
 /** Máy chủ bỏ điểm có sai số > 100 m; bỏ luôn ở máy để fix kém không thành lastFix. */
@@ -83,6 +89,7 @@ export function useDriverTracking(tripId: string, status: TripStatus) {
   const tabLock = useTabLock(tripId);
 
   const [gpsSpeedKmh, setGpsSpeedKmh] = useState<number | null>(null);
+  const [gpsPos, setGpsPos] = useState<GpsPos | null>(null);
   const [pending, setPending] = useState(0);
   const [lastSentAt, setLastSentAt] = useState<number | null>(null);
   const [server, setServer] = useState<PositionsResponse | null>(null);
@@ -171,6 +178,7 @@ export function useDriverTracking(tripId: string, status: TripStatus) {
       setGpsSpeedKmh(input?.speedMps != null ? input.speedMps * 3.6 : null);
       if (!input) return;
       if (input.accuracyM !== null && input.accuracyM > MAX_ACCURACY_M) return;
+      setGpsPos((prev) => ({ lat: input.lat, lng: input.lng, heading: input.heading ?? prev?.heading ?? null }));
       const fix: Fix = { lat: input.lat, lng: input.lng, recordedAtMs: pos.timestamp };
       if (!shouldRecord(lastFixRef.current, fix)) return;
       lastFixRef.current = fix;
@@ -225,6 +233,7 @@ export function useDriverTracking(tripId: string, status: TripStatus) {
   return {
     tabLock,
     gpsSpeedKmh,
+    gpsPos,
     pending,
     lastSentAt,
     server,

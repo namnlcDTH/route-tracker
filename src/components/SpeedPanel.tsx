@@ -11,6 +11,8 @@ export interface SpeedPanelProps {
   onToggleMute: () => void;
   audioReady: boolean;
   onEnableAudio: () => void;
+  /** hud: dải gọn trên nền tối cho màn hình tài xế toàn bản đồ. */
+  variant?: "default" | "hud";
 }
 
 export function SpeedPanel({
@@ -22,7 +24,49 @@ export function SpeedPanel({
   onToggleMute,
   audioReady,
   onEnableAudio,
+  variant = "default",
 }: SpeedPanelProps) {
+  if (variant === "hud") {
+    return (
+      <div className={`hud-speed ${overspeed ? "is-over" : ""}`}>
+        <div className="hud-speed-read">
+          <span className="hud-speed-num" data-testid="speed">
+            {speedKmh === null ? "--" : Math.round(speedKmh)}
+          </span>
+          <span className="hud-speed-unit">km/h</span>
+        </div>
+        <div
+          data-testid="speed-limit"
+          data-estimated={limit ? String(limit.estimated) : undefined}
+          data-overspeed={String(overspeed)}
+          aria-label={
+            limit
+              ? `Giới hạn ${limit.kmh} km/h${limit.estimated ? " (tham khảo)" : ""}`
+              : "Không có dữ liệu giới hạn"
+          }
+          className={`hud-sign ${limit ? "" : "is-empty"} ${limit?.estimated ? "is-est" : ""}`}
+        >
+          <span>{limit ? limit.kmh : "—"}</span>
+          {limit?.estimated && <small>TK</small>}
+        </div>
+        {offRoute && <span className="hud-tag">Ngoài tuyến</span>}
+        {!audioReady && !muted ? (
+          <button type="button" onClick={onEnableAudio} className="hud-icon-btn is-attn">
+            Bật âm thanh
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? "Bật tiếng cảnh báo" : "Tắt tiếng cảnh báo"}
+            className="hud-icon-btn"
+          >
+            {muted ? "🔇" : "🔊"}
+          </button>
+        )}
+      </div>
+    );
+  }
   const ring = limit
     ? limit.estimated
       ? "border-dashed border-red-600 text-black"
