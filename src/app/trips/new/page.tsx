@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { TopBar } from '@/components/ui/Brand';
 import { getOwner } from '@/lib/auth/get-owner';
 import { NewTripForm } from './NewTripForm';
+import { Icon } from '@/components/ui/Icon';
 
 export const metadata: Metadata = { title: 'Tạo chuyến' };
 
@@ -13,7 +14,7 @@ export default async function NewTripPage() {
     <div className="shell">
       <TopBar>
         <Link href="/" className="toplink">
-          ← Danh sách
+          <Icon name="arrow-left" size={16} /> Danh sách
         </Link>
       </TopBar>
       <main className="grid gap-8">

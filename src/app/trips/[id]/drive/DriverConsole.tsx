@@ -12,6 +12,7 @@ import { TripMapLazy } from '@/components/TripMapLazy';
 import type { MapCamera } from '@/components/TripMap';
 import { SpeedAlerts } from './SpeedAlerts';
 import { useDriverTracking } from './useDriverTracking';
+import { Icon } from '@/components/ui/Icon';
 
 const CONFIRM_RESET_MS = 5_000;
 const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
@@ -224,7 +225,7 @@ export function DriverConsole({
       <div ref={headRef} className="drv-head">
         <div className="drv-titlebar">
           <Link href={`/trips/${tripId}`} className="drv-back" aria-label="Về trang chuyến">
-            ←
+            <Icon name="arrow-left" size={20} />
           </Link>
           <h1 className="drv-title">{title}</h1>
           <span className={`drv-chip is-${status}`}>{statusChip}</span>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { isIos, sameKey, urlBase64ToUint8Array } from '@/lib/push/client';
+import { Icon } from '@/components/ui/Icon';
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
 const SW_SCOPE = '/t/';
@@ -146,7 +147,9 @@ export function NotifyButton({ token }: { token: string }) {
     <div className={`notify ${state === 'on' ? 'is-on' : ''}`}>
       {state === 'on' ? (
         <div className="notify-row">
-          <span className="font-medium">🔔 Đã bật thông báo</span>
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Icon name="bell" /> Đã bật thông báo
+          </span>
           <button type="button" onClick={disable} className="btn-secondary btn-sm">
             Tắt thông báo
           </button>
