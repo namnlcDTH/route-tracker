@@ -1,0 +1,110 @@
+import 'server-only';
+import { isShareToken } from '@/lib/share-token';
+import { createSupabaseAdmin } from '@/lib/supabase/admin';
+import type { PositionRow, ProgressRow, StopRow, TripRow } from './mappers';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Result<T> = { data: T | null; error: { message: string } | null };
+function must<T>(r: Result<T>): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as T;
+}
+const db = () => createSupabaseAdmin();
+
+export type TripListItem = Pick<TripRow, 'id' | 'title' | 'status' | 'created_at' | 'started_at'>;
+export type NewTripRow = Pick<
+  TripRow,
+  'owner_id' | 'title' | 'source_url' | 'planned_start_at' | 'share_token' | 'route' | 'total_distance_m' | 'total_duration_s'
+>;
+export type NewStopRow = Pick<StopRow, 'seq' | 'name' | 'lat' | 'lng' | 'planned_dwell_min' | 'route_index'>;
+
+export async function listTrips(ownerId: string): Promise<TripListItem[]> {
+  const rows = must<TripListItem[]>(
+    await db()
+      .from('trips')
+      .select('id,title,status,created_at,started_at')
+      .eq('owner_id', ownerId)
+      .order('created_at', { ascending: false }),
+  );
+  return rows ?? [];
+}
+
+export async function getOwnedTrip(ownerId: string, tripId: string): Promise<TripRow | null> {
+  if (!UUID_RE.test(tripId)) return null;
+  return must<TripRow | null>(
+    await db().from('trips').select('*').eq('id', tripId).eq('owner_id', ownerId).maybeSingle(),
+  );
+}
+
+export async function getTripByToken(token: string): Promise<TripRow | null> {
+  if (!isShareToken(token)) return null;
+  return must<TripRow | null>(await db().from('trips').select('*').eq('share_token', token).maybeSingle());
+}
+
+export async function getStops(tripId: string): Promise<StopRow[]> {
+  return must<StopRow[]>(await db().from('stops').select('*').eq('trip_id', tripId).order('seq')) ?? [];
+}
+
+export async function getProgress(tripId: string): Promise<ProgressRow | null> {
+  return must<ProgressRow | null>(await db().from('trip_progress').select('*').eq('trip_id', tripId).maybeSingle());
+}
+
+export async function insertTrip(trip: NewTripRow, stops: NewStopRow[]): Promise<string> {
+  const created = must<{ id: string }>(await db().from('trips').insert(trip).select('id').single());
+  const { error } = await db()
+    .from('stops')
+    .insert(stops.map((s) => ({ ...s, trip_id: created.id })));
+  if (error) {
+    await db().from('trips').delete().eq('id', created.id);
+    throw new Error(error.message);
+  }
+  return created.id;
+}
+
+/** planned → active. Trả false nếu chuyến không còn ở trạng thái planned. */
+export async function markTripStarted(tripId: string, startedAt: string, progress: ProgressRow): Promise<boolean> {
+  const updated = must<{ id: string }[]>(
+    await db()
+      .from('trips')
+      .update({ status: 'active', started_at: startedAt })
+      .eq('id', tripId)
+      .eq('status', 'planned')
+      .select('id'),
+  );
+  if (!updated?.length) return false;
+  must(await db().from('stops').update({ arrived_at: startedAt }).eq('trip_id', tripId).eq('seq', 0));
+  must(await db().from('trip_progress').upsert(progress));
+  return true;
+}
+
+/** active → finished, xoá toàn bộ positions. Trả false nếu chuyến không đang chạy. */
+export async function markTripFinished(tripId: string, finishedAt: string): Promise<boolean> {
+  const updated = must<{ id: string }[]>(
+    await db()
+      .from('trips')
+      .update({ status: 'finished', finished_at: finishedAt })
+      .eq('id', tripId)
+      .eq('status', 'active')
+      .select('id'),
+  );
+  if (!updated?.length) return false;
+  must(await db().from('positions').delete().eq('trip_id', tripId));
+  return true;
+}
+
+export async function setShareToken(tripId: string, token: string): Promise<void> {
+  must(await db().from('trips').update({ share_token: token }).eq('id', tripId));
+}
+
+export async function saveBatch(
+  positions: PositionRow[],
+  progress: ProgressRow,
+  changedStops: Pick<StopRow, 'id' | 'arrived_at' | 'departed_at'>[],
+): Promise<void> {
+  if (positions.length) must(await db().from('positions').insert(positions));
+  must(await db().from('trip_progress').upsert(progress));
+  for (const s of changedStops) {
+    must(await db().from('stops').update({ arrived_at: s.arrived_at, departed_at: s.departed_at }).eq('id', s.id));
+  }
+}
