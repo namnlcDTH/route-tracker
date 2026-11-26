@@ -1,0 +1,19 @@
+import { loadEnvConfig } from '@next/env';
+import { defineConfig, devices } from '@playwright/test';
+
+loadEnvConfig(process.cwd());
+
+export default defineConfig({
+  testDir: 'e2e',
+  timeout: 180_000,
+  use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:3000' },
+  webServer: {
+    command: 'npm run dev',
+    url: 'http://localhost:3000/login',
+    reuseExistingServer: false,
+    timeout: 120_000,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: { ROUTING_PROVIDER: 'fake', NEXT_PUBLIC_APP_URL: 'http://localhost:3000' },
+  },
+});
