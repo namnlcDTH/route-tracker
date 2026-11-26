@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { confirmLogin } from './actions';
+import { ConfirmButton } from './ConfirmButton';
 
 const ALLOWED_TYPES = ['email', 'magiclink'];
 
@@ -18,9 +19,7 @@ export default async function ConfirmPage({
       <form action={confirmLogin} className="space-y-3">
         <input type="hidden" name="token_hash" value={tokenHash} />
         <input type="hidden" name="type" value={type} />
-        <button type="submit" className="btn-primary w-full">
-          Đăng nhập
-        </button>
+        <ConfirmButton />
       </form>
     </main>
   );

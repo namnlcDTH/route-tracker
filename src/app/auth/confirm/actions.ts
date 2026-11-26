@@ -13,6 +13,11 @@ export async function confirmLogin(formData: FormData): Promise<void> {
   if (!tokenHash || !ALLOWED_TYPES.includes(type)) redirect('/login?error=link');
 
   const supabase = await createSupabaseServerClient();
+  // Đã đăng nhập sẵn (bấm lặp, Back rồi gửi lại link cũ…): vào thẳng ứng dụng, không đụng tới token —
+  // verifyOtp với token đã dùng sẽ thất bại và xoá luôn phiên hiện tại.
+  const { data: current } = await supabase.auth.getUser();
+  if (isOwnerEmail(current.user?.email)) redirect('/');
+
   const { data, error } = await supabase.auth.verifyOtp({ type: type as EmailOtpType, token_hash: tokenHash });
   if (error) redirect('/login?error=link');
   if (isOwnerEmail(data.user?.email)) redirect('/');
