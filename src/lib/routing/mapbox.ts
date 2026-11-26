@@ -1,4 +1,5 @@
 import type { LatLng, LngLat } from '@/lib/types';
+import { buildManeuvers, type ManeuverLeg } from './maneuvers';
 import { legRoadClasses, type MapboxStep } from './road-class';
 import { RoutingError, type RoadClass, type RouteResult, type RoutingProvider } from './types';
 
@@ -64,6 +65,7 @@ export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
       `Số toạ độ (${geometry.length}) không khớp số đoạn annotation (${segDistanceM.length})`,
     );
   }
+  const maneuvers = hasSteps ? buildManeuvers(route.legs as unknown as ManeuverLeg[], segDistanceM.length) : undefined;
   return {
     geometry,
     segDistanceM,
@@ -73,6 +75,7 @@ export function buildRouteResult(res: MapboxDirectionsResponse): RouteResult {
     totalDistanceM: route.distance,
     totalDurationS: route.duration,
     ...(hasSteps ? { segRoadClass } : {}),
+    ...(maneuvers ? { maneuvers } : {}),
   };
 }
 
