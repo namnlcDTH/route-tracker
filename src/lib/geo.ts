@@ -39,6 +39,7 @@ export interface SegmentHit {
 
 /** Tìm đoạn gần p nhất trong [from, to] (chỉ số đoạn, tự kẹp vào biên). */
 export function nearestSegment(p: LatLng, geometry: LngLat[], from: number, to: number): SegmentHit {
+  if (geometry.length < 2) throw new Error('nearestSegment: geometry cần ít nhất 2 điểm');
   const last = geometry.length - 2;
   const lo = Math.max(0, Math.min(from, last));
   const hi = Math.max(lo, Math.min(to, last));

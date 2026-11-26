@@ -40,3 +40,26 @@ describe('nearestSegment', () => {
     expect(r.segIndex).toBe(0);
   });
 });
+
+describe('edge cases', () => {
+  it('nearestSegment ném lỗi khi geometry < 2 điểm', () => {
+    const p = { lat: 0, lng: 0 };
+    expect(() => nearestSegment(p, [], 0, 0)).toThrow('ít nhất 2 điểm');
+    expect(() => nearestSegment(p, [[0, 0]], 0, 0)).toThrow('ít nhất 2 điểm');
+  });
+  it('projectOnSegment với đoạn độ dài 0', () => {
+    const r = projectOnSegment({ lat: 10.001, lng: 106 }, [106, 10], [106, 10]);
+    expect(r.t).toBe(0);
+    expect(r.distanceM).toBeCloseTo(111.2, 0);
+  });
+  it('projectOnSegment co giãn theo cos(lat) ở vĩ độ khác 0', () => {
+    const r = projectOnSegment({ lat: 16, lng: 106.001 }, [106, 15.99], [106, 16.01]);
+    expect(r.t).toBeCloseTo(0.5, 6);
+    expect(r.distanceM).toBeCloseTo(106.9, 0);
+  });
+  it('projectOnSegment quá cuối đoạn kẹp t = 1', () => {
+    const r = projectOnSegment({ lat: 0, lng: 1.2 }, [0, 0], [1, 0]);
+    expect(r.t).toBe(1);
+    expect(r.distanceM).toBeCloseTo(22239, -1);
+  });
+});
