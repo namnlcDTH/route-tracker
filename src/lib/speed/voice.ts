@@ -11,7 +11,8 @@ export function pickVietnameseVoice<V extends { lang: string }>(voices: V[]): V 
 export interface Voice {
   /** Gọi trong một thao tác chạm của người dùng (iOS bắt buộc) để mở khoá âm thanh. */
   unlock(): void;
-  speak(text: string): void;
+  /** priority: huỷ câu đang đọc (chỉ đường quan trọng hơn cảnh báo tốc độ). */
+  speak(text: string, opts?: { priority?: boolean }): void;
 }
 
 const BEEP_HZ = 880;
@@ -58,7 +59,7 @@ export function createVoice(): Voice {
         // bỏ qua
       }
     },
-    speak(text) {
+    speak(text, opts) {
       if (!synth) return beep();
       try {
         const voices = synth.getVoices();
@@ -74,6 +75,7 @@ export function createVoice(): Voice {
             // một số môi trường không cho gán voice
           }
         }
+        if (opts?.priority) synth.cancel();
         synth.speak(u);
       } catch {
         beep();

@@ -23,7 +23,7 @@ export default async function DrivePage({
   const trip = await getOwnedTrip(owner.id, id);
   if (!trip) notFound();
   const [ctx, geometry, stopRows] = await Promise.all([getRouteContext(id), getViewerGeometry(id), getStops(id)]);
-  const speedRoute = sim === '1' || trip.status !== 'finished' ? compactSpeedRoute(toSpeedRoute(ctx.route)) : null;
+  const speedRoute = sim === '1' || trip.status !== 'finished' ? compactSpeedRoute(toSpeedRoute(ctx.route, stopRows.map((s) => s.name))) : null;
   if (sim === '1' && speedRoute) return <SimConsole key={id} tripId={id} title={trip.title} route={speedRoute} />;
 
   // Quãng đường từ đầu tuyến tới từng điểm dừng, để vẽ dải tiến độ.

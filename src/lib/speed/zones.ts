@@ -1,4 +1,4 @@
-import type { RoadClass, RouteResult } from '@/lib/routing/types';
+import type { Maneuver, RoadClass, RouteResult } from '@/lib/routing/types';
 import type { LngLat } from '@/lib/types';
 
 export interface SpeedLimit {
@@ -13,10 +13,14 @@ export interface SpeedZone extends SpeedLimit {
   toSeg: number;
 }
 
-/** Dữ liệu tối thiểu trang tài xế cần để tra giới hạn tốc độ. */
+/** Dữ liệu tối thiểu trang tài xế cần để tra giới hạn tốc độ và dẫn đường. */
 export interface SpeedRoute {
   geometry: LngLat[];
   zones: SpeedZone[];
+  /** chỉ dẫn từng chỗ rẽ (thiếu ở chuyến cũ) */
+  maneuvers?: Maneuver[];
+  /** tên điểm dừng theo seq */
+  stopNames?: string[];
 }
 
 /** Mặc định xe con ngoài khu dân cư (TT 38/2024/TT-BGTVT), chọn mức thận trọng. */
@@ -64,13 +68,19 @@ export function zoneAt(zones: SpeedZone[], seg: number): SpeedLimit | null {
   return { kmh: zones[found].kmh, estimated: zones[found].estimated };
 }
 
-export function toSpeedRoute(route: RouteResult): SpeedRoute {
-  return { geometry: route.geometry, zones: buildSpeedZones(route) };
+/** stopNames: tên điểm dừng theo seq, để thẻ chỉ đường ghi "Đến điểm dừng 2: …". */
+export function toSpeedRoute(route: RouteResult, stopNames?: string[]): SpeedRoute {
+  return {
+    geometry: route.geometry,
+    zones: buildSpeedZones(route),
+    ...(route.maneuvers ? { maneuvers: route.maneuvers } : {}),
+    ...(stopNames ? { stopNames } : {}),
+  };
 }
 
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
 
 /** Làm tròn toạ độ 5 chữ số thập phân (~1 m) để giảm kích thước payload gửi xuống client. */
 export function compactSpeedRoute(route: SpeedRoute): SpeedRoute {
-  return { geometry: route.geometry.map(([lng, lat]) => [round5(lng), round5(lat)] as LngLat), zones: route.zones };
+  return { ...route, geometry: route.geometry.map(([lng, lat]) => [round5(lng), round5(lat)] as LngLat) };
 }
