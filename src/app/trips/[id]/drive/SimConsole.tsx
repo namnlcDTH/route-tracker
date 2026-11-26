@@ -105,6 +105,7 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
         navBearing={a.routeBearing}
         navSpeedKmh={speedKmh}
         buildings3d
+        routeWidth={10}
         className="drv-map"
       />
 

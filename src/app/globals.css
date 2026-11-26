@@ -1202,3 +1202,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
   .drv-sheet.is-nav { left: calc(var(--nav-gap) * 2 + 52px); right: auto; width: 440px; }
   .nav-banner-dist { font-size: 48px; }
 }
+.drv.is-nav .maplibregl-ctrl-bottom-left { bottom: calc(84px + env(safe-area-inset-bottom)); left: 4px; }
+@media (min-width: 700px) {
+  .drv.is-nav .maplibregl-ctrl-bottom-left { left: 4px; bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+.drv.is-nav .car-marker svg { width: 46px; height: 46px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6)); }

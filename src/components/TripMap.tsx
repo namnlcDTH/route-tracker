@@ -51,6 +51,8 @@ interface Props {
   navSpeedKmh?: number | null;
   /** Vẽ nhà khối 3D nếu style có dữ liệu toà nhà (OpenMapTiles). */
   buildings3d?: boolean;
+  /** Độ dày đường tuyến (px). */
+  routeWidth?: number;
 }
 
 export const NAV_PITCH = 55;
@@ -106,6 +108,7 @@ export function TripMap({
   navBearing,
   navSpeedKmh,
   buildings3d = false,
+  routeWidth = 5,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -183,9 +186,11 @@ export function TripMap({
         type: 'line',
         source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': routeColor, 'line-width': 5, 'line-opacity': 0.85 },
+        paint: { 'line-color': routeColor, 'line-width': routeWidth, 'line-opacity': 0.85 },
       });
     }
+    map.setPaintProperty('route', 'line-color', routeColor);
+    map.setPaintProperty('route', 'line-width', routeWidth);
     if (!hasCamera && coords.length > 0) {
       const bounds = coords.reduce(
         (b, c) => b.extend(c),
@@ -193,7 +198,7 @@ export function TripMap({
       );
       map.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 14 });
     }
-  }, [geometry, stops, loaded, routeColor, hasCamera]);
+  }, [geometry, stops, loaded, routeColor, routeWidth, hasCamera]);
 
   // Marker điểm dừng
   useEffect(() => {

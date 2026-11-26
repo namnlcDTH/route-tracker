@@ -255,6 +255,7 @@ export function DriverConsole({
         navBearing={bearing}
         navSpeedKmh={speedKmh}
         buildings3d
+        routeWidth={navMode ? 10 : 5}
         className="drv-map"
       />
 
