@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadClass, RouteResult } from '@/lib/routing/types';
-import { buildSpeedZones, segmentLimit, toSpeedRoute, zoneAt } from './zones';
+import { buildSpeedZones, compactSpeedRoute, segmentLimit, toSpeedRoute, zoneAt } from './zones';
 
 function route(maxspeed: (number | null)[], cls?: (RoadClass | null)[]): RouteResult {
   const n = maxspeed.length;
@@ -65,5 +65,24 @@ describe('toSpeedRoute', () => {
   it('giữ geometry và kèm zones', () => {
     const r = route([50]);
     expect(toSpeedRoute(r)).toEqual({ geometry: r.geometry, zones: [{ fromSeg: 0, toSeg: 0, kmh: 50, estimated: false }] });
+  });
+});
+
+describe('compactSpeedRoute', () => {
+  it('làm tròn toạ độ geometry 5 chữ số thập phân, giữ zones', () => {
+    const r = {
+      geometry: [
+        [106.123456789, 10.987654321],
+        [106.1, 10.2],
+      ] as [number, number][],
+      zones: [{ fromSeg: 0, toSeg: 0, kmh: 50, estimated: false }],
+    };
+    expect(compactSpeedRoute(r)).toEqual({
+      geometry: [
+        [106.12346, 10.98765],
+        [106.1, 10.2],
+      ],
+      zones: r.zones,
+    });
   });
 });

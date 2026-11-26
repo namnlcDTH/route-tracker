@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TripStatus } from '@/lib/db/mappers';
 import { kmText } from '@/lib/viewer/format';
 import type { SpeedRoute } from '@/lib/speed/zones';
+import { SpeedPanel } from '@/components/SpeedPanel';
 import { SpeedAlerts } from './SpeedAlerts';
 import { useDriverTracking } from './useDriverTracking';
 
@@ -37,7 +38,7 @@ export function DriverConsole({
   tripId: string;
   title: string;
   initialStatus: TripStatus;
-  speedRoute: SpeedRoute;
+  speedRoute: SpeedRoute | null;
 }) {
   const [status, setStatus] = useState<TripStatus>(initialStatus);
   const [finishStep, setFinishStep] = useState<FinishStep>({ kind: 'idle' });
@@ -145,11 +146,24 @@ export function DriverConsole({
 
       {status === 'active' && !otherTab && (
         <>
-          <SpeedAlerts
-            route={speedRoute}
-            active={t.tabLock === 'held'}
-            fallbackSpeedKmh={t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null}
-          />
+          {speedRoute ? (
+            <SpeedAlerts
+              route={speedRoute}
+              active={t.tabLock === 'held'}
+              fallbackSpeedKmh={t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null}
+            />
+          ) : (
+            <SpeedPanel
+              speedKmh={t.gpsSpeedKmh ?? t.server?.progress.speedKmh ?? null}
+              limit={null}
+              offRoute={false}
+              overspeed={false}
+              muted
+              onToggleMute={() => undefined}
+              audioReady
+              onEnableAudio={() => undefined}
+            />
+          )}
           <div className="rounded border p-3">
             {t.server?.atFinalStop ? (
               <p className="font-semibold">Bạn đã đến nơi — Kết thúc chuyến?</p>

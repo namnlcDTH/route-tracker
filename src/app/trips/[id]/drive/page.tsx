@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { getOwner } from '@/lib/auth/get-owner';
 import { getOwnedTrip } from '@/lib/db/trips';
-import { toSpeedRoute } from '@/lib/speed/zones';
+import { compactSpeedRoute, toSpeedRoute } from '@/lib/speed/zones';
 import { DriverConsole } from './DriverConsole';
 import { SimConsole } from './SimConsole';
 
@@ -20,8 +20,9 @@ export default async function DrivePage({
   if (!owner) redirect('/login');
   const trip = await getOwnedTrip(owner.id, id);
   if (!trip) notFound();
-  const speedRoute = toSpeedRoute(trip.route);
-  if (sim === '1') return <SimConsole key={id} tripId={id} title={trip.title} route={speedRoute} />;
+  const speedRoute =
+    sim === '1' || trip.status !== 'finished' ? compactSpeedRoute(toSpeedRoute(trip.route)) : null;
+  if (sim === '1' && speedRoute) return <SimConsole key={id} tripId={id} title={trip.title} route={speedRoute} />;
   return (
     <DriverConsole key={id} tripId={id} title={trip.title} initialStatus={trip.status} speedRoute={speedRoute} />
   );

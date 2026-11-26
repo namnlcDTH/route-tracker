@@ -67,3 +67,10 @@ export function zoneAt(zones: SpeedZone[], seg: number): SpeedLimit | null {
 export function toSpeedRoute(route: RouteResult): SpeedRoute {
   return { geometry: route.geometry, zones: buildSpeedZones(route) };
 }
+
+const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
+
+/** Làm tròn toạ độ 5 chữ số thập phân (~1 m) để giảm kích thước payload gửi xuống client. */
+export function compactSpeedRoute(route: SpeedRoute): SpeedRoute {
+  return { geometry: route.geometry.map(([lng, lat]) => [round5(lng), round5(lat)] as LngLat), zones: route.zones };
+}
