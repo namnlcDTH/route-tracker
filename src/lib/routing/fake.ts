@@ -1,9 +1,12 @@
 import { haversineM } from '@/lib/geo';
 import type { LatLng, LngLat } from '@/lib/types';
-import type { RouteResult, RoutingProvider } from './types';
+import type { RoadClass, RouteResult, RoutingProvider } from './types';
 
 const STEPS_PER_LEG = 10;
 const SPEED_MPS = 60 / 3.6;
+
+/** Dữ liệu tốc độ giả cho E2E GĐ2: chặng 1 có biển 50, các chặng sau là trunk không biển. */
+const FIRST_LEG_MAXSPEED = 50;
 
 /** Tuyến thẳng giữa các điểm, 60 km/h. Chỉ dùng cho E2E và dev không có Mapbox. */
 export class FakeRoutingProvider implements RoutingProvider {
@@ -27,7 +30,8 @@ export class FakeRoutingProvider implements RoutingProvider {
       geometry,
       segDistanceM,
       segDurationS,
-      segMaxspeedKmh: segDistanceM.map(() => null),
+      segMaxspeedKmh: segDistanceM.map((_, i) => (i < STEPS_PER_LEG ? FIRST_LEG_MAXSPEED : null)),
+      segRoadClass: segDistanceM.map((_, i): RoadClass => (i < STEPS_PER_LEG ? 'primary' : 'trunk')),
       legEndIndex,
       totalDistanceM: segDistanceM.reduce((x, y) => x + y, 0),
       totalDurationS: segDurationS.reduce((x, y) => x + y, 0),

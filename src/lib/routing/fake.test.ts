@@ -11,7 +11,12 @@ describe('FakeRoutingProvider', () => {
     expect(r.geometry).toHaveLength(21);
     expect(r.segDistanceM).toHaveLength(20);
     expect(r.segDurationS).toHaveLength(20);
-    expect(r.segMaxspeedKmh.every((v) => v === null)).toBe(true);
+    // Chặng 1: biển 50 thật; các chặng sau: không biển, đường trunk (→ 80 ước lượng ở GĐ2)
+    expect(r.segMaxspeedKmh.slice(0, 10).every((v) => v === 50)).toBe(true);
+    expect(r.segMaxspeedKmh.slice(10).every((v) => v === null)).toBe(true);
+    expect(r.segRoadClass).toHaveLength(20);
+    expect(r.segRoadClass!.slice(0, 10).every((v) => v === 'primary')).toBe(true);
+    expect(r.segRoadClass!.slice(10).every((v) => v === 'trunk')).toBe(true);
     expect(r.legEndIndex).toEqual([10, 20]);
     expect(r.geometry[10]).toEqual([106.1, 10]);
     expect(r.totalDistanceM).toBeCloseTo(r.segDistanceM.reduce((a, b) => a + b, 0), 6);
