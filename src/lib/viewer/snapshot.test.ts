@@ -35,11 +35,18 @@ describe('buildViewerSnapshot', () => {
     expect(s.stops[1].etaAt).not.toBeNull();
     expect(s.stops[2].etaAt).not.toBeNull();
     expect(s).not.toHaveProperty('route');
+    for (const k of ['owner_id', 'id', 'share_token', 'source_url', 'route']) expect(s).not.toHaveProperty(k);
+    for (const st of s.stops) for (const k of ['id', 'trip_id']) expect(st).not.toHaveProperty(k);
+    const json = JSON.stringify(s);
+    expect(json).not.toContain('x'.repeat(22));
+    expect(json).not.toContain('"owner_id"');
+    expect(json).not.toContain('"id"');
   });
 
   it('finished: ẩn vị trí, giữ quãng đã đi, không ETA', () => {
     const s = buildViewerSnapshot(trip({ status: 'finished', finished_at: at(5000) }), stops, progress);
     expect(s.progress).toMatchObject({ lat: null, lng: null, speedKmh: null, heading: null, distanceDoneM: 2190 });
+    expect(s.progress).toMatchObject({ currentStopSeq: null, nextStopSeq: null, etaFinalAt: null });
     expect(s.stops.every((x) => x.etaAt === null)).toBe(true);
   });
 });

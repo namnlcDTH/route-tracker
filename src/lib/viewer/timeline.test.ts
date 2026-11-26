@@ -34,6 +34,12 @@ describe('stopStatusText', () => {
       'Đã đến lúc 08:05',
     );
   });
+  it('chuyến đã kết thúc, điểm chưa tới -> bỏ qua', () => {
+    expect(stopStatusText(stop({}), snap({ status: 'finished' }))).toBe('Đã bỏ qua');
+  });
+  it('chỉ có departedAt -> đã qua', () => {
+    expect(stopStatusText(stop({ departedAt: '2026-12-01T01:20:00Z' }), snap({}))).toBe('Đã qua lúc 08:20');
+  });
   it('dự kiến', () => {
     expect(stopStatusText(stop({ etaAt: '2026-12-01T02:00:00Z' }), snap({}))).toBe('Dự kiến 09:00');
   });

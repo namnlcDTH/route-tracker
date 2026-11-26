@@ -13,7 +13,8 @@ export function durationText(seconds: number): string {
   const total = Math.max(0, Math.round(seconds / 60));
   const h = Math.floor(total / 60);
   const m = total % 60;
-  return h ? `${h} giờ ${m} phút` : `${m} phút`;
+  if (!h) return `${m} phút`;
+  return m === 0 ? `${h} giờ` : `${h} giờ ${m} phút`;
 }
 
 export const SIGNAL_LOST_S = 180;
