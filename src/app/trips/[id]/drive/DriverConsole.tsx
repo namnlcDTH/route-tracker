@@ -147,6 +147,8 @@ export function DriverConsole({ tripId, title, initialStatus }: { tripId: string
               <p>
                 Điểm tiếp theo: <b>{nextStop.seq + 1}. {nextStop.name}</b> — còn {kmText(nextStop.remainingM)}
               </p>
+            ) : t.server ? (
+              <p className="font-semibold">Đã qua điểm cuối — Kết thúc chuyến?</p>
             ) : (
               <p>Đang chờ vị trí đầu tiên…</p>
             )}
