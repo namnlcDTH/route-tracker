@@ -7,7 +7,7 @@ export default function NotFound() {
       <TopBar />
       <main className="grid min-h-[70dvh] content-center gap-5">
         <p className="kicker">Lỗi 404 · Hết đường</p>
-        <h1 className="display text-[clamp(64px,14vw,160px)]">
+        <h1 className="display text-[clamp(56px,10vw,112px)]">
           Đường cụt<span className="text-[var(--drv-amber)]">.</span>
         </h1>
         <hr className="lane max-w-md" />

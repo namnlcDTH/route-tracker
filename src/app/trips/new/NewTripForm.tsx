@@ -354,7 +354,7 @@ function StepHead({ n, id, title, done, aside }: { n: number; id: string; title:
   return (
     <div className="step-head">
       <span className={`step-num num ${done ? 'is-done' : ''}`} aria-hidden="true">
-        {String(n).padStart(2, '0')}
+        {n}
       </span>
       <h2 id={id} className="display text-2xl">
         {title}

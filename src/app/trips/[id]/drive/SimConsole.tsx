@@ -7,6 +7,7 @@ import { TripMapLazy } from '@/components/TripMapLazy';
 import { cumulativeDistances, pointAtDistance } from '@/lib/speed/simulator';
 import type { SpeedRoute } from '@/lib/speed/zones';
 import type { LatLng } from '@/lib/types';
+import { kmNum } from '@/lib/viewer/format';
 import { useSpeedAlerts } from './useSpeedAlerts';
 
 const TICK_MS = 500;
@@ -158,7 +159,7 @@ export function SimConsole({
         <h1 className="display text-2xl">{title}</h1>
 
         <p className="num text-center text-2xl">
-          km {(distM / 1000).toFixed(2)} <span className="muted">/ {(totalM / 1000).toFixed(2)}</span>
+          {kmNum(distM, 2)} <span className="muted">/ {kmNum(totalM, 2)} km</span>
         </p>
 
         <button type="button" onClick={toggle} className="btn-primary w-full">

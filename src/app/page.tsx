@@ -8,20 +8,20 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { getOwner } from '@/lib/auth/get-owner';
 import { listTrips, type TripListItem } from '@/lib/db/trips';
 import { DATE_FMT } from '@/lib/labels';
-import { durationText } from '@/lib/viewer/format';
+import { durationText, kmNum } from '@/lib/viewer/format';
 import { Icon } from '@/components/ui/Icon';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Chuyến đi' };
 
-const km = (m: number) => (m / 1000).toFixed(m >= 100_000 ? 0 : 1);
+const km = (m: number) => kmNum(m, m >= 100_000 ? 0 : 1);
 
 function LogRow({ trip, index }: { trip: TripListItem; index: number }) {
   return (
     <li>
       <Link href={`/trips/${trip.id}`} className={`logrow is-${trip.status}`}>
         <span className="logrow-idx num" aria-hidden="true">
-          {String(index + 1).padStart(2, '0')}
+          {index + 1}
         </span>
         <span className="logrow-main">
           <span className="logrow-title">{trip.title}</span>
@@ -88,7 +88,7 @@ export default async function HomePage() {
               {trips.length} chuyến · {km(doneKm)} km đã hoàn thành
             </p>
           </div>
-          <Link href="/trips/new" className="btn-primary home-cta">
+          <Link href="/trips/new" className={`${active.length ? 'btn-secondary' : 'btn-primary'} home-cta`}>
             <Icon name="plus" size={20} /> Tạo chuyến
           </Link>
         </header>

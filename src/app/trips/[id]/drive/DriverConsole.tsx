@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { TripStatus } from '@/lib/db/mappers';
 import type { LngLat } from '@/lib/types';
-import { hhmm, kmText } from '@/lib/viewer/format';
+import { hhmm, kmNum, kmText } from '@/lib/viewer/format';
 import type { SpeedRoute } from '@/lib/speed/zones';
 import { RouteRibbon } from '@/components/RouteRibbon';
 import { NavHud } from '@/components/NavHud';
@@ -315,7 +315,7 @@ export function DriverConsole({
                   <p className="drv-next-name">{nextStop.name}</p>
                 </div>
                 <div className="drv-next-dist">
-                  {(nextStop.remainingM / 1000).toFixed(1)}
+                  {kmNum(nextStop.remainingM)}
                   <small>km</small>
                 </div>
               </>
@@ -383,14 +383,14 @@ export function DriverConsole({
               <div>
                 <p className="drv-kicker">Đã đi</p>
                 <p className="drv-stat">
-                  {(doneM / 1000).toFixed(1)}
+                  {kmNum(doneM)}
                   <small> km</small>
                 </p>
               </div>
               <div>
                 <p className="drv-kicker">Còn lại</p>
                 <p className="drv-stat">
-                  {(remainingM / 1000).toFixed(1)}
+                  {kmNum(remainingM)}
                   <small> km</small>
                 </p>
               </div>
@@ -404,7 +404,7 @@ export function DriverConsole({
               <div>
                 <p className="drv-kicker">Quãng đường</p>
                 <p className="drv-stat">
-                  {(totalDistanceM / 1000).toFixed(1)}
+                  {kmNum(totalDistanceM)}
                   <small> km</small>
                 </p>
               </div>

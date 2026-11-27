@@ -17,7 +17,7 @@ export function ShareControls({ tripId, shareUrl }: { tripId: string; shareUrl: 
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError('Không copy được, hãy chọn và copy thủ công');
+      setError('Không sao chép được, hãy chọn link và sao chép thủ công');
     }
   };
 
@@ -54,11 +54,11 @@ export function ShareControls({ tripId, shareUrl }: { tripId: string; shareUrl: 
         className="input num w-full"
       />
       <div className="flex flex-wrap gap-2">
-        <button onClick={copy} className={copied ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}>
+        <button onClick={copy} className="btn-secondary btn-sm">
           <Icon name={copied ? 'check' : 'copy'} size={16} />
-          {copied ? 'Đã copy' : 'Copy link chia sẻ'}
+          {copied ? 'Đã sao chép' : 'Sao chép link'}
         </button>
-        <button onClick={regenerate} disabled={busy} className="btn-ghost btn-sm">
+        <button onClick={regenerate} disabled={busy} className="btn-secondary btn-sm">
           <Icon name="refresh" size={16} />
           Tạo lại link chia sẻ
         </button>

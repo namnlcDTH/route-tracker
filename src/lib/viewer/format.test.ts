@@ -7,7 +7,7 @@ describe('format', () => {
     expect(hhmm('2026-12-01T16:30:00Z')).toBe('23:30');
   });
   it('kmText', () => {
-    expect(kmText(12345)).toBe('12.3 km');
+    expect(kmText(12345)).toBe('12,3 km');
   });
   it('durationText', () => {
     expect(durationText(3900)).toBe('1 giờ 5 phút');
