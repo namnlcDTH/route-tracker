@@ -1,19 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createClient } from '@supabase/supabase-js';
-
-const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-  auth: { persistSession: false },
-});
-const OWNER = process.env.E2E_OWNER_EMAIL!;
-
-async function login(page: Page) {
-  await admin.auth.admin.createUser({ email: OWNER, email_confirm: true }); // bỏ qua lỗi "đã tồn tại"
-  const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: OWNER });
-  if (error) throw error;
-  await page.goto(`/auth/confirm?token_hash=${data.properties.hashed_token}&type=magiclink`);
-  await page.getByRole('button', { name: 'Đăng nhập' }).click();
-  await expect(page).toHaveURL('http://localhost:3000/', { timeout: 30_000 });
-}
+import { expect, test } from '@playwright/test';
+import { login } from './auth';
 
 // Fake provider: chặng 1 (A→B) biển 50 thật; chặng 2 (B→C) trunk → 80 ước lượng.
 const STOPS = [

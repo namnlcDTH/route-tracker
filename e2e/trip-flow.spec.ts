@@ -1,21 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createClient } from '@supabase/supabase-js';
+import { expect, test } from '@playwright/test';
+import { login } from './auth';
 import { EXPECTED_STOPS, FIXTURE_EXPANDED_URL } from '../src/lib/gmaps-link/__fixtures__/links';
-
-const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-  auth: { persistSession: false },
-});
-const OWNER = process.env.E2E_OWNER_EMAIL!;
-
-async function login(page: Page) {
-  await admin.auth.admin.createUser({ email: OWNER, email_confirm: true }); // bỏ qua lỗi "đã tồn tại"
-  const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: OWNER });
-  if (error) throw error;
-  await page.goto(`/auth/confirm?token_hash=${data.properties.hashed_token}&type=magiclink`);
-  // Trang xác nhận chỉ tiêu token khi bấm nút (chống trình quét link email)
-  await page.getByRole('button', { name: 'Đăng nhập' }).click();
-  await expect(page).toHaveURL('http://localhost:3000/');
-}
 
 // Ba điểm cách nhau ~1,1 km để phép chiếu GPS (giới hạn tốc độ hợp lý) và điều kiện tới nơi đều thoả.
 const A = { name: 'Điểm A', lat: 10.0, lng: 106.0, dwell: 0 };

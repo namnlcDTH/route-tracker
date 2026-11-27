@@ -25,4 +25,12 @@ export default async function globalSetup() {
   const { error: delError, count } = await admin.from('trips').delete({ count: 'exact' }).eq('owner_id', user.id);
   if (delError) throw delError;
   if (count) console.log(`[e2e] Đã xoá ${count} chuyến cũ của ${email}.`);
+
+  // Phiên đăng nhập cũ của tài khoản E2E (test trang Tài khoản đếm số phiên theo thiết bị).
+  const { data: sessions, error: listError } = await admin.rpc('list_user_sessions', { p_user_id: user.id });
+  if (listError) throw listError;
+  for (const s of (sessions ?? []) as { id: string }[]) {
+    const { error: revokeError } = await admin.rpc('revoke_user_session', { p_user_id: user.id, p_session_id: s.id });
+    if (revokeError) throw revokeError;
+  }
 }

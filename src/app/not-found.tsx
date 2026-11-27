@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { TopBar } from '@/components/ui/Brand';
+import { TopBar } from '@/components/ui/TopBar';
 
 export default function NotFound() {
   return (

@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { signOut } from '@/app/login/actions';
-import { TopBar } from '@/components/ui/Brand';
+import { TopBar } from '@/components/ui/TopBar';
 import { RouteArt } from '@/components/ui/RouteArt';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { getOwner } from '@/lib/auth/get-owner';
@@ -73,11 +72,7 @@ export default async function HomePage() {
 
   return (
     <div className="shell">
-      <TopBar>
-        <form action={signOut}>
-          <button className="toplink">Đăng xuất</button>
-        </form>
-      </TopBar>
+      <TopBar />
 
       <main className="grid gap-10">
         <header className="home-hero rise">

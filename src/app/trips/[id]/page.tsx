@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { RouteRibbon } from '@/components/RouteRibbon';
 import { TripMapLazy } from '@/components/TripMapLazy';
-import { TopBar } from '@/components/ui/Brand';
+import { TopBar } from '@/components/ui/TopBar';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { getOwner } from '@/lib/auth/get-owner';
 import { getOwnedTrip, getProgress, getStops } from '@/lib/db/trips';

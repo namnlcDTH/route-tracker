@@ -1260,3 +1260,92 @@ label:has(> input[type="range"]) { cursor: pointer; }
   .drv.is-nav .maplibregl-ctrl-bottom-left { left: 4px; bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 .drv.is-nav .car-marker svg { width: 46px; height: 46px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6)); }
+
+
+/* ───────────── Người đang đăng nhập (góc phải) ───────────── */
+.avatar { flex: none; border-radius: 50%; object-fit: cover; border: 2px solid var(--line-strong); background: var(--surface-2); }
+.avatar.is-initial {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--drv-text);
+  border-color: var(--line-strong);
+  font-family: var(--drv-display);
+  font-weight: 600;
+}
+.usermenu { position: relative; }
+.usermenu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--drv-line);
+  background: var(--surface);
+  color: var(--drv-text);
+  text-align: right;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.usermenu-trigger:hover, .usermenu-trigger[aria-expanded="true"] { border-color: var(--line-strong); background: var(--surface-2); }
+.usermenu-id { display: none; min-width: 0; line-height: 1.2; }
+@media (min-width: 640px) { .usermenu-id { display: grid; max-width: 220px; } }
+@media (max-width: 639px) { .usermenu-trigger { padding: 3px; } }
+.usermenu-name { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usermenu-email { font-size: 12px; color: var(--drv-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usermenu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  width: min(320px, calc(100vw - 32px));
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--drv-panel-solid);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  animation: rise 180ms var(--ease-out) both;
+}
+.usermenu-head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 14px; margin-bottom: 6px; border-bottom: 1px solid var(--drv-line); }
+.usermenu-panel-name { font-weight: 600; overflow-wrap: anywhere; }
+.usermenu-panel-email { font-size: 13px; color: var(--drv-muted); overflow-wrap: anywhere; }
+.usermenu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--drv-text);
+  text-decoration: none;
+  text-align: left;
+  font-size: 15px;
+  transition: background 150ms ease, color 150ms ease;
+}
+.usermenu-item:hover, .usermenu-item:focus-visible { background: rgba(255, 255, 255, 0.05); }
+
+/* ───────────── Trang tài khoản ───────────── */
+.account { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 980px) { .account { grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr); gap: 24px; } }
+.account-facts { display: grid; gap: 14px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--drv-line); }
+.account-facts dd { margin-top: 4px; }
+.devices { display: grid; border-top: 1px solid var(--drv-line); }
+.device { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--drv-line); }
+.device-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--drv-line);
+  color: var(--drv-muted);
+}
+.device.is-current .device-icon { color: var(--drv-text); border-color: var(--line-strong); }
+.device-body { flex: 1; min-width: 200px; }
+.device-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-weight: 500; }
+.device-meta { margin-top: 2px; font-size: 13px; color: var(--drv-muted); }
+.account-actions { display: grid; gap: 10px; margin-top: 18px; }
+@media (max-width: 899px) { .auth { min-height: 0; align-items: start; padding-top: 24px; } }
