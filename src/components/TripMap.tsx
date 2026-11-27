@@ -20,10 +20,11 @@ export interface CarPosition {
 
 /**
  * Điều khiển khung nhìn từ bên ngoài. overview: căn toàn tuyến (kèm xe); follow: bám theo xe;
+ * nav: bám xe kiểu dẫn đường (nghiêng 3D, xoay theo hướng đi, zoom theo tốc độ);
  * free: người dùng tự kéo, không tự di chuyển. Đổi nonce để căn lại dù mode không đổi.
  */
 export interface MapCamera {
-  mode: 'overview' | 'follow' | 'free';
+  mode: 'overview' | 'follow' | 'nav' | 'free';
   nonce: number;
 }
 
@@ -44,6 +45,44 @@ interface Props {
   /** Người dùng tự kéo/zoom bản đồ. */
   onUserMove?: () => void;
   navControl?: boolean;
+  /** Chế độ nav: hướng xoay bản đồ (độ); null giữ hướng hiện tại. */
+  navBearing?: number | null;
+  /** Chế độ nav: tốc độ (km/h) để chọn mức zoom. */
+  navSpeedKmh?: number | null;
+  /** Vẽ nhà khối 3D nếu style có dữ liệu toà nhà (OpenMapTiles). */
+  buildings3d?: boolean;
+  /** Độ dày đường tuyến (px). */
+  routeWidth?: number;
+}
+
+export const NAV_PITCH = 55;
+
+/** Đi nhanh thì nhìn xa hơn. */
+export function navZoom(speedKmh: number | null | undefined): number {
+  const v = speedKmh ?? 0;
+  return v <= 30 ? 17 : v <= 60 ? 16 : v <= 90 ? 15 : 14.5;
+}
+
+function addBuildings3d(map: maplibregl.Map) {
+  if (map.getLayer('bld-3d') || !map.getSource('openmaptiles')) return;
+  // Chèn dưới lớp chữ đầu tiên để nhãn đường không bị nhà che.
+  const firstSymbol = map.getStyle().layers?.find((l) => l.type === 'symbol')?.id;
+  map.addLayer(
+    {
+      id: 'bld-3d',
+      type: 'fill-extrusion',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      minzoom: 14,
+      paint: {
+        'fill-extrusion-color': '#2a3140',
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': 0.6,
+      },
+    },
+    firstSymbol,
+  );
 }
 
 // Nền bản đồ tối, đồng bộ với giao diện toàn site.
@@ -66,6 +105,10 @@ export function TripMap({
   padding,
   onUserMove,
   navControl = true,
+  navBearing,
+  navSpeedKmh,
+  buildings3d = false,
+  routeWidth = 5,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -94,7 +137,16 @@ export function TripMap({
         containerRef.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'),
       );
     }
-    map.on('load', () => setLoaded(true));
+    map.on('load', () => {
+      if (buildings3d) {
+        try {
+          addBuildings3d(map);
+        } catch {
+          // style không có dữ liệu toà nhà: bỏ qua
+        }
+      }
+      setLoaded(true);
+    });
     // Chỉ sự kiện do người dùng (có originalEvent) mới tắt chế độ bám xe.
     const userMoved = (e: { originalEvent?: unknown }) => {
       if (e.originalEvent) onUserMoveRef.current?.();
@@ -102,6 +154,7 @@ export function TripMap({
     map.on('dragstart', userMoved);
     map.on('zoomstart', userMoved);
     map.on('rotatestart', userMoved);
+    map.on('pitchstart', userMoved);
     mapRef.current = map;
     return () => {
       map.remove();
@@ -133,9 +186,11 @@ export function TripMap({
         type: 'line',
         source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': routeColor, 'line-width': 5, 'line-opacity': 0.85 },
+        paint: { 'line-color': routeColor, 'line-width': routeWidth, 'line-opacity': 0.85 },
       });
     }
+    map.setPaintProperty('route', 'line-color', routeColor);
+    map.setPaintProperty('route', 'line-width', routeWidth);
     if (!hasCamera && coords.length > 0) {
       const bounds = coords.reduce(
         (b, c) => b.extend(c),
@@ -143,7 +198,7 @@ export function TripMap({
       );
       map.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 14 });
     }
-  }, [geometry, stops, loaded, routeColor, hasCamera]);
+  }, [geometry, stops, loaded, routeColor, routeWidth, hasCamera]);
 
   // Marker điểm dừng
   useEffect(() => {
@@ -185,6 +240,8 @@ export function TripMap({
     const c = carRef.current;
     const all: LngLat[] = c ? [...coords, [c.lng, c.lat]] : coords;
     if (all.length === 0) return;
+    // Rời chế độ dẫn đường: trả bản đồ về phẳng, hướng bắc.
+    if (map.getPitch() !== 0 || map.getBearing() !== 0) map.jumpTo({ pitch: 0, bearing: 0 });
     const bounds = all.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(all[0], all[0]));
     map.fitBounds(bounds, { padding: padding ?? 40, duration: 600, maxZoom: 15 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,6 +258,21 @@ export function TripMap({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera?.mode, camera?.nonce, car, loaded, paddingKey]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || !car || camera?.mode !== 'nav') return;
+    map.easeTo({
+      center: [car.lng, car.lat],
+      bearing: navBearing ?? map.getBearing(),
+      pitch: NAV_PITCH,
+      zoom: navZoom(navSpeedKmh),
+      padding: padding ?? undefined,
+      duration: 900,
+      easing: (x) => x,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera?.mode, camera?.nonce, car, loaded, paddingKey, navBearing, navSpeedKmh]);
 
   // Marker xe
   useEffect(() => {
