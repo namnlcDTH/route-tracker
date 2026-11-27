@@ -272,7 +272,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 }
 .stop-marker.is-done { opacity: 0.55; border-color: #59606a; }
 .stop-marker.is-next { background: var(--drv-amber); color: var(--drv-amber-ink); border-color: #fff; box-shadow: 0 0 0 3px rgba(11, 14, 18, 0.85); }
-.car-marker { width: 28px; height: 28px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
+.car-marker { line-height: 0; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
+.car-marker svg { display: block; width: 24px; height: 36px; }
 .maplibregl-popup-content {
   background: var(--drv-panel-solid) !important;
   color: var(--drv-text);
@@ -1142,6 +1143,22 @@ label:has(> input[type="range"]) { cursor: pointer; }
 .nav-sign small { font-size: 10px; }
 .nav-sign.is-est { border-style: dashed; }
 .nav-sign.is-empty { border-color: #8f96a0; color: #8f96a0; }
+.nav-sign.is-mini { width: 36px; height: 36px; border-width: 4px; font-size: 16px; box-shadow: none; }
+/* Báo trước giới hạn tốc độ phía trước */
+.nav-upcoming {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  padding: 8px 12px 8px 8px;
+  border-radius: 12px;
+  background: var(--drv-panel);
+  border: 1px solid var(--drv-line);
+  font: 600 18px/1.1 var(--drv-display);
+  font-variant-numeric: tabular-nums;
+}
+.nav-upcoming small { display: block; margin-top: 2px; font: 500 13px/1.2 var(--font-drive-body), system-ui, sans-serif; color: var(--drv-muted); }
+.nav-upcoming.is-lower { border-color: rgba(229, 72, 77, 0.55); }
 .nav-speed-now {
   display: grid;
   justify-items: center;
@@ -1259,7 +1276,7 @@ label:has(> input[type="range"]) { cursor: pointer; }
 @media (min-width: 700px) {
   .drv.is-nav .maplibregl-ctrl-bottom-left { left: 4px; bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
-.drv.is-nav .car-marker svg { width: 46px; height: 46px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6)); }
+.drv.is-nav .car-marker svg { width: 32px; height: 48px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6)); }
 
 
 /* ───────────── Người đang đăng nhập (góc phải) ───────────── */

@@ -3,6 +3,7 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
+import { remainingLine, type LimitSign, type RoutePos } from '@/lib/nav/route-progress';
 import type { LngLat } from '@/lib/types';
 
 export interface MapStop {
@@ -53,6 +54,10 @@ interface Props {
   buildings3d?: boolean;
   /** Độ dày đường tuyến (px). */
   routeWidth?: number;
+  /** Vị trí xe trên geometry: chỉ vẽ phần tuyến còn lại (phần đã đi bị xoá). */
+  progress?: RoutePos | null;
+  /** Biển giới hạn tốc độ đặt dọc tuyến; chỉ hiện các biển phía trước xe. */
+  limitSigns?: LimitSign[];
 }
 
 export const NAV_PITCH = 55;
@@ -90,8 +95,50 @@ const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
 // Worker được chép vào public/ (scripts/copy-maplibre-worker.mjs) vì bundler không mang theo file này.
 maplibregl.setWorkerUrl(`/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
 const FOLLOW_ZOOM = 15;
-const CAR_SVG =
-  '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 2 L20 21 L12 17 L4 21 Z" fill="#ffffff" stroke="#0b0e12" stroke-width="1.6"/></svg>';
+/** Ô tô nhìn từ trên xuống, đầu xe hướng lên (xoay theo hướng đi). */
+const CAR_SVG = `<svg viewBox="0 0 32 48" width="24" height="36" aria-hidden="true">
+  <rect x="4" y="2" width="24" height="44" rx="9" fill="#f4f1ea" stroke="#0b0e12" stroke-width="1.5"/>
+  <path d="M8 14.5 Q16 10.5 24 14.5 L22.5 20 Q16 18.2 9.5 20 Z" fill="#1c2430"/>
+  <path d="M9.5 35 Q16 36.6 22.5 35 L23.5 39.5 Q16 42 8.5 39.5 Z" fill="#1c2430"/>
+  <rect x="9.5" y="21.5" width="13" height="12" rx="2.5" fill="#e4e0d6"/>
+  <rect x="7" y="3.6" width="5" height="2.6" rx="1.3" fill="#ffd36b"/>
+  <rect x="20" y="3.6" width="5" height="2.6" rx="1.3" fill="#ffd36b"/>
+  <rect x="7" y="42" width="5" height="2.2" rx="1.1" fill="#e5484d"/>
+  <rect x="20" y="42" width="5" height="2.2" rx="1.1" fill="#e5484d"/>
+</svg>`;
+
+/** Lớp biển giới hạn tốc độ: vòng đỏ nền trắng như biển P.127 (giới hạn tham khảo: vòng đỏ nhạt). */
+function addLimitLayers(map: maplibregl.Map) {
+  map.addSource('limits', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({
+    id: 'limit-ring',
+    type: 'circle',
+    source: 'limits',
+    minzoom: 11,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 9, 15, 14, 17, 17],
+      'circle-color': '#ffffff',
+      'circle-stroke-color': ['case', ['get', 'estimated'], '#e8908a', '#d62b1f'],
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 15, 3.5, 17, 4.5],
+      'circle-pitch-alignment': 'viewport',
+    },
+  });
+  map.addLayer({
+    id: 'limit-text',
+    type: 'symbol',
+    source: 'limits',
+    minzoom: 11,
+    layout: {
+      'text-field': ['to-string', ['get', 'kmh']],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 11, 9, 15, 13, 17, 16],
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+      'text-pitch-alignment': 'viewport',
+    },
+    paint: { 'text-color': '#0b0e12' },
+  });
+}
 
 export function TripMap({
   geometry,
@@ -109,6 +156,8 @@ export function TripMap({
   navSpeedKmh,
   buildings3d = false,
   routeWidth = 5,
+  progress = null,
+  limitSigns,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -166,11 +215,11 @@ export function TripMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Tuyến đường + căn khung
+  // Tuyến đường (chỉ phần còn lại khi biết vị trí xe)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
-    const coords: LngLat[] = geometry ?? stops.map((s) => [s.lng, s.lat]);
+    const coords: LngLat[] = geometry ? remainingLine(geometry, progress) : stops.map((s) => [s.lng, s.lat]);
     const data: GeoJSON.Feature<GeoJSON.LineString> = {
       type: 'Feature',
       properties: {},
@@ -191,14 +240,39 @@ export function TripMap({
     }
     map.setPaintProperty('route', 'line-color', routeColor);
     map.setPaintProperty('route', 'line-width', routeWidth);
-    if (!hasCamera && coords.length > 0) {
-      const bounds = coords.reduce(
-        (b, c) => b.extend(c),
-        new maplibregl.LngLatBounds(coords[0], coords[0]),
-      );
-      map.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 14 });
+  }, [geometry, stops, loaded, routeColor, routeWidth, progress?.seg, progress?.t]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Căn khung toàn tuyến khi không có camera điều khiển (chỉ khi tuyến đổi, không theo xe)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || hasCamera) return;
+    const coords: LngLat[] = geometry ?? stops.map((s) => [s.lng, s.lat]);
+    if (coords.length === 0) return;
+    const bounds = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+    map.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 14 });
+  }, [geometry, stops, loaded, hasCamera]);
+
+  // Biển giới hạn tốc độ phía trước xe
+  const progressSeg = progress?.seg ?? -1;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || !limitSigns) return;
+    if (!map.getSource('limits')) {
+      try {
+        addLimitLayers(map);
+      } catch {
+        return; // style không có glyph: bỏ qua biển
+      }
     }
-  }, [geometry, stops, loaded, routeColor, routeWidth, hasCamera]);
+    const features: GeoJSON.Feature<GeoJSON.Point>[] = limitSigns
+      .filter((s) => s.seg > progressSeg)
+      .map((s) => ({
+        type: 'Feature',
+        properties: { kmh: s.kmh, estimated: s.estimated },
+        geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+      }));
+    (map.getSource('limits') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features });
+  }, [limitSigns, progressSeg, loaded]);
 
   // Marker điểm dừng
   useEffect(() => {

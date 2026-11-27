@@ -7,6 +7,7 @@ import { TripMapLazy } from '@/components/TripMapLazy';
 import { cumulativeDistances, pointAtDistance } from '@/lib/speed/simulator';
 import type { SpeedRoute } from '@/lib/speed/zones';
 import type { LatLng } from '@/lib/types';
+import { limitSigns } from '@/lib/nav/route-progress';
 import { kmNum } from '@/lib/viewer/format';
 import { useSpeedAlerts } from './useSpeedAlerts';
 
@@ -104,6 +105,7 @@ export function SimConsole({
   };
 
   const car = useMemo(() => ({ lat: pos.lat, lng: pos.lng, heading: a.routeBearing }), [pos, a.routeBearing]);
+  const signs = useMemo(() => limitSigns(route), [route]);
   const navPad = useMemo(() => ({ top: Math.round(viewH * 0.42), bottom: 110, left: 20, right: 20 }), [viewH]);
   const remainingM = Math.max(0, totalM - distM);
   const remainingS = speedKmh > 0 ? remainingM / (speedKmh / 3.6) : null;
@@ -113,6 +115,8 @@ export function SimConsole({
     <main className="drv is-nav sim-nav">
       <TripMapLazy
         geometry={route.geometry}
+        progress={a.pos}
+        limitSigns={signs}
         stops={NO_STOPS}
         car={car}
         styleUrl={DARK_STYLE}
@@ -140,6 +144,7 @@ export function SimConsole({
         speedKmh={a.speedKmh}
         limit={a.limit}
         overspeed={a.overspeed}
+        upcoming={a.upcoming}
         etaAt={etaAt}
         remainingS={remainingS}
         remainingM={remainingM}
