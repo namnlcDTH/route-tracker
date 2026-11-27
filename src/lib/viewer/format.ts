@@ -7,7 +7,10 @@ const HM = new Intl.DateTimeFormat('en-GB', {
 
 export const hhmm = (iso: string) => HM.format(new Date(iso));
 
-export const kmText = (m: number) => `${(m / 1000).toFixed(1)} km`;
+/** Số km kiểu Việt Nam (dấu phẩy thập phân): 12345 → "12,3". */
+export const kmNum = (m: number, digits = 1) => (m / 1000).toFixed(digits).replace('.', ',');
+
+export const kmText = (m: number) => `${kmNum(m)} km`;
 
 export function durationText(seconds: number): string {
   const total = Math.max(0, Math.round(seconds / 60));

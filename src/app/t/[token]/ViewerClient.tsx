@@ -7,7 +7,7 @@ import { BrandMark } from '@/components/ui/Brand';
 import { channelName, SNAPSHOT_EVENT } from '@/lib/realtime/channel';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import type { LngLat } from '@/lib/types';
-import { durationText, hhmm, kmText, signalText } from '@/lib/viewer/format';
+import { durationText, hhmm, kmNum, kmText, signalText } from '@/lib/viewer/format';
 import { applySnapshot } from '@/lib/viewer/merge';
 import type { ViewerSnapshot } from '@/lib/viewer/snapshot';
 import { stopStatusText } from '@/lib/viewer/timeline';
@@ -111,7 +111,7 @@ export function ViewerClient({
         {expiredBanner}
         <header className="rise grid gap-3">
           <span className="pill is-finished">Đã đến nơi</span>
-          <h1 className="display text-[clamp(40px,8vw,84px)]">{snap.title}</h1>
+          <h1 className="display text-[clamp(36px,5vw,56px)]">{snap.title}</h1>
         </header>
         <FinishedSummary snap={snap} />
       </main>
@@ -136,7 +136,7 @@ export function ViewerClient({
 
         <header className="grid gap-3">
           <span className={`pill is-${snap.status}`}>{snap.status === 'active' ? 'Đang trên đường' : 'Chưa khởi hành'}</span>
-          <h1 className="display text-[clamp(34px,6vw,52px)]">{snap.title}</h1>
+          <h1 className="display text-[clamp(32px,4.5vw,44px)]">{snap.title}</h1>
           {snap.status === 'active' && (
             <p data-testid="signal" className={`signal ${signal.lost ? 'is-lost' : p?.lastFixAt ? 'is-live' : ''}`}>
               {signal.text}
@@ -190,7 +190,7 @@ export function ViewerClient({
             <div>
               <span className="kicker">Đã đi</span>
               <span className="stat-value">
-                {(p.distanceDoneM / 1000).toFixed(1)}
+                {kmNum(p.distanceDoneM)}
                 <small>/ {kmText(snap.totalDistanceM)}</small>
               </span>
             </div>

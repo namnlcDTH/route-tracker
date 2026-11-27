@@ -20,7 +20,7 @@ export default async function NewTripPage() {
       <main className="grid gap-8">
         <header className="rise grid gap-3 pt-3">
           <p className="kicker">Chuyến mới</p>
-          <h1 className="display text-[clamp(48px,9vw,96px)]">Lên lộ trình</h1>
+          <h1 className="display text-[clamp(40px,6vw,64px)]">Lên lộ trình</h1>
         </header>
         <NewTripForm />
       </main>
