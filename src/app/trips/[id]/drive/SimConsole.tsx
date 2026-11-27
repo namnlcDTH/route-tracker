@@ -16,23 +16,41 @@ const NAV_BLUE = '#3d7bff';
 const NO_STOPS: never[] = [];
 
 /** Chạy thử dẫn đường + cảnh báo tốc độ trên tuyến thật mà không gửi vị trí, không đổi trạng thái chuyến. */
-export function SimConsole({ tripId, title, route }: { tripId: string; title: string; route: SpeedRoute }) {
+export function SimConsole({
+  backHref,
+  title,
+  route,
+  autoStart = false,
+  realDriverHref,
+  initialRate = 1,
+  initialKmh = 60,
+}: {
+  backHref: string;
+  title: string;
+  route: SpeedRoute;
+  /** Chạy ngay khi mở trang (trang demo). */
+  autoStart?: boolean;
+  /** Link về trang tài xế thật; bỏ trống ở trang demo. */
+  realDriverHref?: string;
+  initialRate?: number;
+  initialKmh?: number;
+}) {
   const cum = useMemo(() => cumulativeDistances(route.geometry), [route]);
   const totalM = cum[cum.length - 1] ?? 0;
   const a = useSpeedAlerts(route);
   const { push, unlock } = a;
 
-  const [running, setRunning] = useState(false);
-  const [speedKmh, setSpeedKmh] = useState(60);
-  const [rate, setRate] = useState<number>(1);
+  const [running, setRunning] = useState(autoStart);
+  const [speedKmh, setSpeedKmh] = useState(initialKmh);
+  const [rate, setRate] = useState<number>(initialRate);
   const [distM, setDistM] = useState(0);
   const [pos, setPos] = useState<LatLng>(() => pointAtDistance(route.geometry, cum, 0));
   const [jumpKm, setJumpKm] = useState('');
-  const [sheetOpen, setSheetOpen] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(!autoStart);
   const [camera, setCamera] = useState<MapCamera>({ mode: 'nav', nonce: 0 });
   const [viewH, setViewH] = useState(800);
   const [nowMs, setNowMs] = useState(0);
-  const sim = useRef({ speedKmh: 60, rate: 1, distM: 0, tMs: 0 });
+  const sim = useRef({ speedKmh: initialKmh, rate: initialRate, distM: 0, tMs: 0 });
 
   useEffect(() => {
     const onResize = () => setViewH(window.innerHeight);
@@ -110,7 +128,7 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
       />
 
       <NavHud
-        backHref={`/trips/${tripId}/drive`}
+        backHref={backHref}
         guidance={a.guidance}
         stopNames={route.stopNames}
         fallbackStop={null}
@@ -198,9 +216,11 @@ export function SimConsole({ tripId, title, route }: { tripId: string; title: st
           </button>
         </div>
 
-        <a href={`/trips/${tripId}/drive`} className="textlink text-center">
-          Về trang tài xế thật
-        </a>
+        {realDriverHref && (
+          <a href={realDriverHref} className="textlink text-center">
+            Về trang tài xế thật
+          </a>
+        )}
       </section>
     </main>
   );
