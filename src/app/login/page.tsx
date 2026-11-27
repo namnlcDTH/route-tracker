@@ -1,9 +1,17 @@
 import type { Metadata } from 'next';
 import { TopBar } from '@/components/ui/Brand';
 import { RouteArt } from '@/components/ui/RouteArt';
+import { publicEnv } from '@/lib/env';
+import { GoogleButton } from './GoogleButton';
 import { LoginForm } from './LoginForm';
 
 export const metadata: Metadata = { title: 'Đăng nhập' };
+
+const ERRORS: Record<string, string> = {
+  link: 'Link đăng nhập không hợp lệ hoặc đã hết hạn. Hãy gửi link mới và chỉ bấm một lần.',
+  google: 'Không đăng nhập được bằng Google. Hãy thử lại.',
+  'not-owner': 'Tài khoản Google này không có quyền quản lý chuyến đi. Hãy chọn đúng Gmail của chủ chuyến.',
+};
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -31,8 +39,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </h2>
           {error && (
             <p role="alert" className="note is-bad mb-4">
-              Link đăng nhập không hợp lệ hoặc đã hết hạn. Hãy gửi link mới và chỉ bấm một lần.
+              {ERRORS[error] ?? ERRORS.link}
             </p>
+          )}
+          {publicEnv.googleAuth && (
+            <>
+              <GoogleButton />
+              <div className="or-divider" role="separator">
+                <span>hoặc nhận link qua email</span>
+              </div>
+            </>
           )}
           <LoginForm />
         </section>

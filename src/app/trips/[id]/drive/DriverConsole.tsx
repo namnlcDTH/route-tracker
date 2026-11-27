@@ -11,6 +11,7 @@ import { NavHud } from '@/components/NavHud';
 import { TripMapLazy } from '@/components/TripMapLazy';
 import type { MapCamera } from '@/components/TripMap';
 import { useDriverTracking } from './useDriverTracking';
+import { Icon } from '@/components/ui/Icon';
 import { useGpsSpeedFixes, useSpeedAlerts } from './useSpeedAlerts';
 
 const CONFIRM_RESET_MS = 5_000;
@@ -296,7 +297,7 @@ export function DriverConsole({
       <div ref={headRef} className="drv-head" hidden={navMode}>
         <div className="drv-titlebar">
           <Link href={`/trips/${tripId}`} className="drv-back" aria-label="Về trang chuyến">
-            ←
+            <Icon name="arrow-left" size={20} />
           </Link>
           <h1 className="drv-title">{title}</h1>
           <span className={`drv-chip is-${status}`}>{statusChip}</span>

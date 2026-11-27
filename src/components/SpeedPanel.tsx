@@ -1,6 +1,7 @@
 "use client";
 
 import type { SpeedLimit } from "@/lib/speed/zones";
+import { Icon } from '@/components/ui/Icon';
 
 export interface SpeedPanelProps {
   speedKmh: number | null;
@@ -61,7 +62,7 @@ export function SpeedPanel({
             aria-label={muted ? "Bật tiếng cảnh báo" : "Tắt tiếng cảnh báo"}
             className="hud-icon-btn"
           >
-            {muted ? "🔇" : "🔊"}
+            <Icon name={muted ? "volume-off" : "volume-on"} size={22} />
           </button>
         )}
       </div>
@@ -109,7 +110,8 @@ export function SpeedPanel({
             aria-label={muted ? "Bật tiếng cảnh báo" : "Tắt tiếng cảnh báo"}
             className="btn-secondary px-3 py-1 text-sm"
           >
-            {muted ? "🔇 Đã tắt tiếng" : "🔊 Có tiếng"}
+            <Icon name={muted ? "volume-off" : "volume-on"} size={16} />
+            {muted ? "Đã tắt tiếng" : "Có tiếng"}
           </button>
         </div>
       </div>

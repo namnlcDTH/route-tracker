@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { TripMapLazy } from '@/components/TripMapLazy';
 import { RouteArt } from '@/components/ui/RouteArt';
 import type { ParsedStop } from '@/lib/types';
+import { Icon } from '@/components/ui/Icon';
 
 interface Row {
   name: string;
@@ -192,7 +193,7 @@ export function NewTripForm() {
                     </div>
                   </div>
                   <button onClick={() => remove(i)} aria-label={`Xoá điểm ${i + 1}`} title="Xoá điểm" className="stopedit-del">
-                    ✕
+                    <Icon name="x" />
                   </button>
                 </li>
               ))}

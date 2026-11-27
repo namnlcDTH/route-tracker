@@ -9,6 +9,7 @@ import { getOwner } from '@/lib/auth/get-owner';
 import { listTrips, type TripListItem } from '@/lib/db/trips';
 import { DATE_FMT } from '@/lib/labels';
 import { durationText } from '@/lib/viewer/format';
+import { Icon } from '@/components/ui/Icon';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Chuyến đi' };
@@ -35,8 +36,8 @@ function LogRow({ trip, index }: { trip: TripListItem; index: number }) {
         <span className="logrow-status">
           <StatusPill status={trip.status} />
         </span>
-        <span className="logrow-arrow" aria-hidden="true">
-          →
+        <span className="logrow-arrow">
+          <Icon name="arrow-right" />
         </span>
       </Link>
     </li>
@@ -88,7 +89,7 @@ export default async function HomePage() {
             </p>
           </div>
           <Link href="/trips/new" className="btn-primary home-cta">
-            <span aria-hidden="true">＋</span> Tạo chuyến
+            <Icon name="plus" size={20} /> Tạo chuyến
           </Link>
         </header>
 

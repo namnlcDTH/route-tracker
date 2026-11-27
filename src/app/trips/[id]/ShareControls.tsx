@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 
 export function ShareControls({ tripId, shareUrl }: { tripId: string; shareUrl: string }) {
   const router = useRouter();
@@ -50,13 +51,15 @@ export function ShareControls({ tripId, shareUrl }: { tripId: string; shareUrl: 
         data-testid="share-url"
         aria-label="Link chia sẻ"
         onFocus={(e) => e.currentTarget.select()}
-        className="input num w-full text-[15px]"
+        className="input num w-full"
       />
       <div className="flex flex-wrap gap-2">
         <button onClick={copy} className={copied ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}>
-          {copied ? 'Đã copy ✓' : 'Copy link chia sẻ'}
+          <Icon name={copied ? 'check' : 'copy'} size={16} />
+          {copied ? 'Đã copy' : 'Copy link chia sẻ'}
         </button>
         <button onClick={regenerate} disabled={busy} className="btn-ghost btn-sm">
+          <Icon name="refresh" size={16} />
           Tạo lại link chia sẻ
         </button>
       </div>

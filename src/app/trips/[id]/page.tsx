@@ -13,6 +13,7 @@ import { stopRouteIndices } from '@/lib/routing/stop-index';
 import { getRouteContext, getViewerGeometry } from '@/lib/trips/route-cache';
 import { durationText, hhmm, kmText } from '@/lib/viewer/format';
 import { ShareControls } from './ShareControls';
+import { Icon } from '@/components/ui/Icon';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Chi tiết chuyến' };
@@ -52,7 +53,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
     <div className="shell">
       <TopBar>
         <Link href="/" className="toplink">
-          ← Danh sách
+          <Icon name="arrow-left" size={16} /> Danh sách
         </Link>
       </TopBar>
 
@@ -162,7 +163,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                         <p className="milestone-name">{s.name}</p>
                         {s.planned_dwell_min > 0 && <p className="milestone-meta">Nghỉ {s.planned_dwell_min} phút</p>}
                       </div>
-                      <span className="milestone-side num">km {km(s.atM)}</span>
+                      <span className="milestone-side num">{done && !finished ? 'Đã qua · ' : ''}km {km(s.atM)}</span>
                     </li>
                   );
                 })}
