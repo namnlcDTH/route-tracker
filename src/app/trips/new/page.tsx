@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { TopBar } from '@/components/ui/Brand';
+import { TopBar } from '@/components/ui/TopBar';
 import { getOwner } from '@/lib/auth/get-owner';
 import { NewTripForm } from './NewTripForm';
 import { Icon } from '@/components/ui/Icon';

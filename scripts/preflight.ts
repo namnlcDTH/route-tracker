@@ -157,7 +157,10 @@ async function main() {
       s.disable_signup === true
         ? ok('Đăng ký mới', 'đã tắt (disable_signup=true)')
         : fail('Đăng ký mới', 'đang BẬT — tắt "Allow new users to sign up" (Authentication → Sign In / Providers)'),
-      s.external?.email ? ok('Email provider', 'bật') : fail('Email provider', 'tắt — app đăng nhập bằng email OTP/magic link'),
+      s.external?.google ? ok('Google provider', 'bật') : fail('Google provider', 'tắt — app chỉ đăng nhập bằng Google (Authentication → Sign In / Providers → Google)'),
+      s.external?.email
+        ? warn('Email provider', 'đang bật — app không dùng; nên tắt để không ai yêu cầu được link đăng nhập qua email')
+        : ok('Email provider', 'tắt'),
       ok('mailer_autoconfirm', String(s.mailer_autoconfirm ?? '(không rõ)')),
     ];
   });
