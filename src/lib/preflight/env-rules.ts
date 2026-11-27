@@ -40,7 +40,7 @@ export function validateEnv(env: Env, target: Target): CheckResult[] {
   const out: CheckResult[] = [];
   const fakeRouting = get(env, 'ROUTING_PROVIDER') === 'fake';
 
-  for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'MAPBOX_ACCESS_TOKEN', 'OWNER_EMAILS', 'NEXT_PUBLIC_APP_URL']) {
+  for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'MAPBOX_ACCESS_TOKEN', 'NEXT_PUBLIC_APP_URL']) {
     const v = get(env, k);
     if (!v) {
       if (k === 'MAPBOX_ACCESS_TOKEN' && target === 'local' && fakeRouting) {
@@ -52,16 +52,25 @@ export function validateEnv(env: Env, target: Target): CheckResult[] {
     }
     if (k === 'NEXT_PUBLIC_SUPABASE_URL' || k === 'NEXT_PUBLIC_APP_URL') {
       out.push(checkUrl(k, v, target));
-    } else if (k === 'OWNER_EMAILS') {
-      const emails = v.split(',').map((e) => e.trim()).filter(Boolean);
-      const bad = emails.filter((e) => !EMAIL_RE.test(e));
-      if (!emails.length) out.push(fail(k, 'không có email nào'));
-      else if (bad.length) out.push(fail(k, `${bad.length} email không hợp lệ`));
-      else out.push(ok(k, `${emails.length} email`));
     } else {
       out.push(ok(k, SECRET_VARS.has(k) ? maskSecret(v) : v));
     }
   }
+
+  // Mọi tài khoản Google đều đăng nhập được; BLOCKED_EMAILS (tuỳ chọn) chặn từng người.
+  const blocked = get(env, 'BLOCKED_EMAILS');
+  if (!blocked) {
+    out.push(ok('BLOCKED_EMAILS', 'chưa đặt (không chặn ai)'));
+  } else {
+    const emails = blocked.split(',').map((e) => e.trim()).filter(Boolean);
+    const bad = emails.filter((e) => !EMAIL_RE.test(e));
+    out.push(bad.length ? fail('BLOCKED_EMAILS', `${bad.length} email không hợp lệ`) : ok('BLOCKED_EMAILS', `chặn ${emails.length} email`));
+  }
+  const limit = get(env, 'TRIP_CREATE_DAILY_LIMIT');
+  if (!limit) out.push(ok('TRIP_CREATE_DAILY_LIMIT', 'chưa đặt (mặc định 20 chuyến/người/24 giờ)'));
+  else if (!/^\d+$/.test(limit)) out.push(fail('TRIP_CREATE_DAILY_LIMIT', `"${limit}" không phải số nguyên ≥ 0`));
+  else if (limit === '0') out.push(warn('TRIP_CREATE_DAILY_LIMIT', '0 = không giới hạn — ai cũng tạo chuyến (gọi Mapbox) không giới hạn'));
+  else out.push(ok('TRIP_CREATE_DAILY_LIMIT', `${limit} chuyến/người/24 giờ`));
 
   for (const k of ['ROUTING_PROVIDER', 'PUSH_PROVIDER']) {
     const v = get(env, k);

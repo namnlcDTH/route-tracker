@@ -37,6 +37,17 @@ export async function listTrips(ownerId: string): Promise<TripListItem[]> {
   return rows ?? [];
 }
 
+/** Số chuyến user đã tạo kể từ `sinceIso` (để giới hạn số lần gọi Mapbox mỗi ngày). */
+export async function countTripsCreatedSince(ownerId: string, sinceIso: string): Promise<number> {
+  const { count, error } = await db()
+    .from('trips')
+    .select('id', { count: 'exact', head: true })
+    .eq('owner_id', ownerId)
+    .gte('created_at', sinceIso);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export async function getOwnedTrip(ownerId: string, tripId: string): Promise<TripMeta | null> {
   if (!UUID_RE.test(tripId)) return null;
   return must<TripMeta | null>(

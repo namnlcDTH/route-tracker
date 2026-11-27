@@ -9,7 +9,8 @@ export const metadata: Metadata = { title: 'Đăng nhập' };
 
 const ERRORS: Record<string, string> = {
   google: 'Không đăng nhập được bằng Google. Hãy thử lại.',
-  'not-owner': 'Tài khoản Google này không có quyền quản lý chuyến đi. Hãy chọn đúng Gmail của chủ chuyến.',
+  blocked: 'Tài khoản này không được phép dùng ứng dụng. Hãy thử tài khoản Google khác.',
+  'signup-closed': 'Hệ thống đang tạm ngừng nhận tài khoản mới. Hãy thử lại sau.',
 };
 
 export default async function LoginPage({
@@ -48,7 +49,7 @@ export default async function LoginPage({
             </p>
           )}
           <GoogleButton />
-          <p className="muted mt-4 text-sm">Chỉ Gmail của chủ chuyến mới đăng nhập được. Người thân xem chuyến đi qua link chia sẻ, không cần đăng nhập.</p>
+          <p className="muted mt-4 text-sm">Dùng tài khoản Google bất kỳ; lần đầu đăng nhập sẽ tự tạo tài khoản. Mỗi người chỉ thấy chuyến của mình. Người thân xem chuyến đi qua link chia sẻ, không cần đăng nhập.</p>
         </section>
 
         <div className="auth-visual">

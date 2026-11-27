@@ -6,7 +6,6 @@ const base = {
   NEXT_PUBLIC_SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiJ9.anon.sig',
   SUPABASE_SERVICE_ROLE_KEY: 'eyJhbGciOiJIUzI1NiJ9.service.sig',
   MAPBOX_ACCESS_TOKEN: 'pk.eyJ1IjoiYWJjIn0.xyz',
-  OWNER_EMAILS: 'owner@example.com',
   NEXT_PUBLIC_APP_URL: 'https://tracker.example.com',
 };
 const VAPID = {
@@ -45,12 +44,20 @@ describe('validateEnv', () => {
   });
 
   it('treats whitespace-only values as missing', () => {
-    expect(fails(validateEnv({ ...base, OWNER_EMAILS: '   ' }, 'production'))).toContain('OWNER_EMAILS');
+    expect(fails(validateEnv({ ...base, MAPBOX_ACCESS_TOKEN: '   ' }, 'production'))).toContain('MAPBOX_ACCESS_TOKEN');
   });
 
-  it('fails OWNER_EMAILS with an invalid address', () => {
-    const r = validateEnv({ ...base, OWNER_EMAILS: 'owner@example.com, not-an-email' }, 'production');
-    expect(find(r, 'OWNER_EMAILS')?.status).toBe('fail');
+  it('BLOCKED_EMAILS is optional but must hold valid addresses', () => {
+    expect(find(validateEnv(base, 'production'), 'BLOCKED_EMAILS')?.status).toBe('ok');
+    const r = validateEnv({ ...base, BLOCKED_EMAILS: 'spam@example.com, not-an-email' }, 'production');
+    expect(find(r, 'BLOCKED_EMAILS')?.status).toBe('fail');
+  });
+
+  it('TRIP_CREATE_DAILY_LIMIT: integer ≥ 0, 0 warns (unlimited)', () => {
+    expect(find(validateEnv(base, 'production'), 'TRIP_CREATE_DAILY_LIMIT')?.status).toBe('ok');
+    expect(find(validateEnv({ ...base, TRIP_CREATE_DAILY_LIMIT: '10' }, 'production'), 'TRIP_CREATE_DAILY_LIMIT')?.status).toBe('ok');
+    expect(find(validateEnv({ ...base, TRIP_CREATE_DAILY_LIMIT: '0' }, 'production'), 'TRIP_CREATE_DAILY_LIMIT')?.status).toBe('warn');
+    expect(find(validateEnv({ ...base, TRIP_CREATE_DAILY_LIMIT: 'x' }, 'production'), 'TRIP_CREATE_DAILY_LIMIT')?.status).toBe('fail');
   });
 
   it('never prints secret values', () => {

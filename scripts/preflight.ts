@@ -155,8 +155,8 @@ async function main() {
     const s = (await res.json()) as { disable_signup?: boolean; mailer_autoconfirm?: boolean; external?: Record<string, boolean> };
     return [
       s.disable_signup === true
-        ? ok('Đăng ký mới', 'đã tắt (disable_signup=true)')
-        : fail('Đăng ký mới', 'đang BẬT — tắt "Allow new users to sign up" (Authentication → Sign In / Providers)'),
+        ? fail('Đăng ký mới', 'đang TẮT — Gmail mới không đăng nhập được; bật "Allow new users to sign up" (Authentication → Sign In / Providers)')
+        : ok('Đăng ký mới', 'mở (mọi tài khoản Google đăng nhập được)'),
       s.external?.google ? ok('Google provider', 'bật') : fail('Google provider', 'tắt — app chỉ đăng nhập bằng Google (Authentication → Sign In / Providers → Google)'),
       s.external?.email
         ? warn('Email provider', 'đang bật — app không dùng; nên tắt để không ai yêu cầu được link đăng nhập qua email')
@@ -211,8 +211,8 @@ async function main() {
     return out;
   });
 
-  await section('7. Tài khoản owner', async () => {
-    if (!svc) return skip('Owner', 'NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY');
+  await section('7. Tài khoản người dùng', async () => {
+    if (!svc) return skip('Tài khoản', 'NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY');
     const perPage = 1000;
     const emails = new Set<string>();
     for (let page = 1; page <= 100; page++) {
@@ -221,22 +221,11 @@ async function main() {
       for (const u of data.users) if (u.email) emails.add(u.email.toLowerCase());
       if (data.users.length < perPage) break;
     }
-    const owners = (env.OWNER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-    const out: CheckResult[] = [];
-    if (!owners.length) out.push(fail('OWNER_EMAILS', 'trống'));
-    for (const o of owners) {
-      out.push(
-        emails.has(o)
-          ? ok(maskEmail(o), 'đã có tài khoản')
-          : fail(maskEmail(o), 'chưa có tài khoản — chạy: npx tsx scripts/create-owner.ts <email>'),
-      );
-    }
-    const extras = [...emails].filter((e) => !owners.includes(e));
-    if (extras.length) {
-      const list = extras.slice(0, 10).map(maskEmail).join(', ');
-      out.push(warn('User ngoài OWNER_EMAILS', `${extras.length}: ${list}${extras.length > 10 ? ', …' : ''}`));
-    } else {
-      out.push(ok('User ngoài OWNER_EMAILS', `không có (tổng ${emails.size} user)`));
+    const blocked = (env.BLOCKED_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const out: CheckResult[] = [ok('Tài khoản', `${emails.size} user`)];
+    const blockedWithAccount = blocked.filter((e) => emails.has(e));
+    if (blockedWithAccount.length) {
+      out.push(ok('Đang bị chặn (BLOCKED_EMAILS)', blockedWithAccount.map(maskEmail).join(', ')));
     }
     return out;
   });
