@@ -11,6 +11,16 @@ import { createAnnouncer } from "@/lib/nav/announcer";
 import { createGuide, routeBearing, type Guidance } from "@/lib/nav/guidance";
 import { spokenText } from "@/lib/nav/instructions";
 import type { SpeedLimit, SpeedRoute } from "@/lib/speed/zones";
+import { cumulativeDistances } from "@/lib/speed/simulator";
+import {
+  limitSigns,
+  pointOnRoute,
+  upcomingLimit,
+  upcomingLookaheadM,
+  type RoutePos,
+  type UpcomingLimit,
+} from "@/lib/nav/route-progress";
+import type { LatLng } from "@/lib/types";
 
 const MUTED_KEY = "speed-alerts-muted";
 
@@ -23,6 +33,12 @@ export interface SpeedView {
   guidance: Guidance | null;
   /** Hướng của đoạn tuyến đang khớp (độ), dùng khi GPS chưa có hướng. */
   routeBearing: number | null;
+  /** Vị trí đã khớp trên tuyến (null: chưa khớp hoặc lệch tuyến). */
+  pos: RoutePos | null;
+  /** Điểm chiếu của xe lên tuyến, để vẽ xe nằm đúng trên đường. */
+  snapped: LatLng | null;
+  /** Giới hạn tốc độ thay đổi ở phía trước. */
+  upcoming: UpcomingLimit | null;
 }
 
 const EMPTY: SpeedView = {
@@ -32,6 +48,9 @@ const EMPTY: SpeedView = {
   overspeed: false,
   guidance: null,
   routeBearing: null,
+  pos: null,
+  snapped: null,
+  upcoming: null,
 };
 
 export function useSpeedAlerts(route: SpeedRoute | null) {
@@ -51,6 +70,10 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
     [route],
   );
   const announcerRef = useRef(createAnnouncer());
+  const signs = useMemo(() => (route ? limitSigns(route) : []), [route]);
+  const cum = useMemo(() => (route ? cumulativeDistances(route.geometry) : []), [route]);
+  /** Biển đã báo trước bằng giọng nói (theo đoạn bắt đầu), mỗi biển một lần. */
+  const warnedRef = useRef(new Set<number>());
   const voiceRef = useRef<Voice | null>(null);
   const mutedRef = useRef(false);
   const [muted, setMuted] = useState(false);
@@ -71,6 +94,7 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
     estimatorRef.current = null;
     alertRef.current = initialAlertState();
     announcerRef.current = createAnnouncer();
+    warnedRef.current = new Set();
     setView(EMPTY);
   }, [route]);
 
@@ -130,6 +154,19 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
           );
         }
       }
+      const pos: RoutePos | null =
+        reading.segIndex !== null ? { seg: reading.segIndex, t: reading.t ?? 0 } : null;
+      const upcoming =
+        pos && !reading.offRoute
+          ? upcomingLimit(signs, cum, pos, reading.limit, upcomingLookaheadM(speedKmh))
+          : null;
+      // Báo trước khi giới hạn giảm (biển thật hoặc tham khảo), mỗi biển một lần.
+      if (upcoming && (!reading.limit || upcoming.kmh < reading.limit.kmh)) {
+        if (!warnedRef.current.has(upcoming.seg)) {
+          warnedRef.current.add(upcoming.seg);
+          if (!mutedRef.current) voice().speak(upcomingLimitText(upcoming));
+        }
+      }
       const { state, actions } = stepAlert(alertRef.current, {
         tMs: f.tMs,
         speedKmh,
@@ -148,9 +185,12 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
           route && reading.segIndex !== null
             ? routeBearing(route.geometry, reading.segIndex)
             : null,
+        pos,
+        snapped: route && pos ? pointOnRoute(route.geometry, pos) : null,
+        upcoming,
       });
     },
-    [tracker, voice, estimator, guide, route],
+    [tracker, voice, estimator, guide, route, signs, cum],
   );
 
   const toggleMute = useCallback(() => {
@@ -208,4 +248,10 @@ export function useGpsSpeedFixes(
     );
     return () => navigator.geolocation.clearWatch(id);
   }, [enabled]);
+}
+
+/** "Còn 300 mét, vào đoạn giới hạn 50" — làm tròn 50 m cho dễ nghe. */
+export function upcomingLimitText(u: UpcomingLimit): string {
+  const m = Math.max(50, Math.round(u.distanceM / 50) * 50);
+  return `Còn ${m} mét, vào đoạn giới hạn ${u.kmh}`;
 }

@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { RouteRibbon } from '@/components/RouteRibbon';
 import { TripMapLazy } from '@/components/TripMapLazy';
 import { BrandMark } from '@/components/ui/Brand';
+import { locateAtDistance, pointOnRoute, type RoutePos } from '@/lib/nav/route-progress';
 import { channelName, SNAPSHOT_EVENT } from '@/lib/realtime/channel';
+import { cumulativeDistances } from '@/lib/speed/simulator';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import type { LngLat } from '@/lib/types';
 import { durationText, hhmm, kmNum, kmText, signalText } from '@/lib/viewer/format';
@@ -93,10 +95,18 @@ export function ViewerClient({
     [initial.stops],
   );
   const p = snap.progress;
-  const car = useMemo(
-    () => (p && p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng, heading: p.heading } : null),
-    [p?.lat, p?.lng, p?.heading], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const cum = useMemo(() => (geometry && geometry.length > 1 ? cumulativeDistances(geometry) : null), [geometry]);
+  // Xe đang bám tuyến: đặt trên đường theo quãng đã đi (quy tỉ lệ sang tuyến giản lược) và xoá phần đã đi.
+  const onRoutePos: RoutePos | null = useMemo(() => {
+    if (!cum || !p || p.offRoute || p.lat === null || snap.totalDistanceM <= 0) return null;
+    const along = (p.distanceDoneM / snap.totalDistanceM) * cum[cum.length - 1];
+    return locateAtDistance(cum, along);
+  }, [cum, p?.distanceDoneM, p?.offRoute, p?.lat, snap.totalDistanceM]); // eslint-disable-line react-hooks/exhaustive-deps
+  const car = useMemo(() => {
+    if (!p || p.lat === null || p.lng === null) return null;
+    const at = onRoutePos && geometry ? pointOnRoute(geometry, onRoutePos) : { lat: p.lat, lng: p.lng };
+    return { lat: at.lat, lng: at.lng, heading: p.heading };
+  }, [onRoutePos, geometry, p?.lat, p?.lng, p?.heading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const expiredBanner = expired && (
     <p role="alert" className="note is-bad">
@@ -127,7 +137,7 @@ export function ViewerClient({
   return (
     <div className="viewer">
       <div className="viewer-map">
-        <TripMapLazy geometry={geometry} stops={mapStops} car={car} nextStopSeq={p?.nextStopSeq ?? null} className="h-full w-full" />
+        <TripMapLazy geometry={geometry} progress={onRoutePos} stops={mapStops} car={car} nextStopSeq={p?.nextStopSeq ?? null} className="h-full w-full" />
       </div>
 
       <main className="viewer-panel">

@@ -8,6 +8,7 @@ import { hhmm, kmNum, kmText } from '@/lib/viewer/format';
 import type { SpeedRoute } from '@/lib/speed/zones';
 import { RouteRibbon } from '@/components/RouteRibbon';
 import { NavHud } from '@/components/NavHud';
+import { limitSigns } from '@/lib/nav/route-progress';
 import { TripMapLazy } from '@/components/TripMapLazy';
 import type { MapCamera } from '@/components/TripMap';
 import { useDriverTracking } from './useDriverTracking';
@@ -209,14 +210,21 @@ export function DriverConsole({
   const gps = t.gpsPos;
   // Hướng xe: GPS khi đang chạy đủ nhanh, còn lại theo hướng đoạn tuyến đang khớp.
   const gpsHeading = gps?.heading ?? null;
-  const bearing =
-    gpsHeading !== null && (speedKmh ?? 0) >= HEADING_MIN_KMH ? gpsHeading : (a.routeBearing ?? gpsHeading);
+  // Xe đang bám tuyến: vẽ ở điểm chiếu lên đường và quay theo hướng đường (không nhảy lệch theo sai số GPS).
+  const snapped = a.offRoute ? null : a.snapped;
+  const bearing = snapped
+    ? (a.routeBearing ?? gpsHeading)
+    : gpsHeading !== null && (speedKmh ?? 0) >= HEADING_MIN_KMH
+      ? gpsHeading
+      : (a.routeBearing ?? gpsHeading);
   const car = useMemo(() => {
+    if (snapped) return { lat: snapped.lat, lng: snapped.lng, heading: bearing };
     if (gps) return { lat: gps.lat, lng: gps.lng, heading: bearing };
     if (progress && progress.lat !== null && progress.lng !== null)
       return { lat: progress.lat, lng: progress.lng, heading: progress.heading ?? bearing };
     return null;
-  }, [gps, progress, bearing]);
+  }, [snapped, gps, progress, bearing]);
+  const signs = useMemo(() => (speedRoute ? limitSigns(speedRoute) : undefined), [speedRoute]);
   // Dẫn đường: xe nằm khoảng 2/3 màn hình để nhìn được phía trước.
   const navPad = useMemo(() => ({ top: Math.round(viewH * 0.42), bottom: 110, left: 20, right: 20 }), [viewH]);
   const remainingM = Math.max(0, totalDistanceM - doneM);
@@ -243,7 +251,10 @@ export function DriverConsole({
       style={{ '--drv-sheet-h': `${navMode ? 0 : pad.bottom}px` } as CSSProperties}
     >
       <TripMapLazy
-        geometry={geometry}
+        // Đang chạy: vẽ bằng tuyến đầy đủ (cùng toạ độ với bộ khớp vị trí) để cắt đúng phần đã đi.
+        geometry={active && speedRoute ? speedRoute.geometry : geometry}
+        progress={active && speedRoute && !a.offRoute ? a.pos : null}
+        limitSigns={active ? signs : undefined}
         stops={mapStops}
         car={active ? car : null}
         styleUrl={DARK_STYLE}
@@ -277,6 +288,7 @@ export function DriverConsole({
           speedKmh={speedKmh}
           limit={a.limit}
           overspeed={a.overspeed}
+          upcoming={a.upcoming}
           etaAt={etaAt}
           remainingS={remainingS}
           remainingM={remainingM}

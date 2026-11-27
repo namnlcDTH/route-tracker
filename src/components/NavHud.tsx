@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { distanceText, maneuverIcon, maneuverText } from '@/lib/nav/instructions';
 import type { Guidance } from '@/lib/nav/guidance';
+import type { UpcomingLimit } from '@/lib/nav/route-progress';
 import type { SpeedLimit } from '@/lib/speed/zones';
 import { durationText, hhmm } from '@/lib/viewer/format';
 import { laneIcon, NavArrow } from './NavArrow';
@@ -25,6 +26,8 @@ export interface NavHudProps {
   speedKmh: number | null;
   limit: SpeedLimit | null;
   overspeed: boolean;
+  /** Giới hạn tốc độ đổi ở phía trước (báo trước để giảm tốc kịp). */
+  upcoming?: UpcomingLimit | null;
   etaAt: string | null;
   remainingS: number | null;
   remainingM: number | null;
@@ -194,6 +197,21 @@ export function NavHud(p: NavHudProps) {
             <small>km/h</small>
           </div>
         </div>
+        {p.upcoming && (
+          <div
+            className={`nav-upcoming ${p.limit && p.upcoming.kmh < p.limit.kmh ? 'is-lower' : ''}`}
+            data-testid="upcoming-limit"
+            role="status"
+          >
+            <span className={`nav-sign is-mini ${p.upcoming.estimated ? 'is-est' : ''}`} aria-hidden>
+              <span>{p.upcoming.kmh}</span>
+            </span>
+            <span>
+              Còn {distanceText(p.upcoming.distanceM)}
+              <small>vào đoạn {p.upcoming.kmh} km/h{p.upcoming.estimated ? ' (tham khảo)' : ''}</small>
+            </span>
+          </div>
+        )}
         {!p.audioReady && !p.muted && (
           <button type="button" className="nav-audio" onClick={p.onEnableAudio}>
             Chạm để bật giọng nói
