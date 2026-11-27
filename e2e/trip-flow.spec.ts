@@ -67,6 +67,8 @@ test('tạo chuyến, chạy, người thân theo dõi, kết thúc', async ({ b
   await page.getByRole('link', { name: 'Mở trang tài xế' }).click();
   await page.getByRole('button', { name: 'Bắt đầu chuyến' }).click();
   await expect(page.getByTestId('send-status')).toContainText('Đã gửi', { timeout: 20_000 });
+  // Dẫn đường: routing giả có một chỗ rẽ phải giữa mỗi chặng.
+  await expect(page.getByTestId('nav-banner')).toContainText('Đường giả 1', { timeout: 20_000 });
 
   await page.waitForTimeout(15_000);
   await driverCtx.setGeolocation({ latitude: A.lat, longitude: (A.lng + B.lng) / 2, accuracy: 20 });
@@ -78,7 +80,8 @@ test('tạo chuyến, chạy, người thân theo dõi, kết thúc', async ({ b
   await expect(viewer.getByTestId('timeline-2')).toContainText('Dự kiến', { timeout: 30_000 });
   await expect(viewer.getByTestId('signal')).toContainText('Cập nhật');
 
-  // Kết thúc (xác nhận 2 bước)
+  // Kết thúc (xác nhận 2 bước) — nút nằm trong ngăn chi tiết của thanh dưới
+  await page.getByRole('button', { name: 'Chi tiết chuyến' }).click();
   await page.getByRole('button', { name: 'Kết thúc chuyến' }).click();
   await page.getByRole('button', { name: 'Bấm lần nữa để kết thúc' }).click();
   await expect(page.getByText('Chuyến đã kết thúc.')).toBeVisible();

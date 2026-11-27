@@ -10,9 +10,20 @@ describe('buildRouteResult + steps', () => {
     expect(r.segMaxspeedKmh).toEqual([50, null, 48]);
   });
 
+  it('có steps → maneuvers theo chỉ số toạ độ', () => {
+    const r = buildRouteResult(withSteps as unknown as MapboxDirectionsResponse);
+    expect(r.maneuvers?.map((m) => [m.at, m.type, m.stopSeq])).toEqual([
+      [0, 'depart', undefined],
+      [1, 'turn', undefined],
+      [2, 'arrive_stop', 1],
+      [3, 'arrive_final', 2],
+    ]);
+  });
+
   it('không có steps → không có segRoadClass', () => {
     const r = buildRouteResult(plain as unknown as MapboxDirectionsResponse);
     expect(r.segRoadClass).toBeUndefined();
+    expect(r.maneuvers).toBeUndefined();
   });
 
   it('provider gửi steps=true', async () => {

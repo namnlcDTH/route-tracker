@@ -7,6 +7,9 @@ import { initialAlertState, stepAlert } from "@/lib/speed/alert-machine";
 import { createLimitTracker } from "@/lib/speed/lookup";
 import { createSpeedEstimator, type SpeedFix } from "@/lib/speed/speed-source";
 import { alertText, createVoice, type Voice } from "@/lib/speed/voice";
+import { createAnnouncer } from "@/lib/nav/announcer";
+import { createGuide, routeBearing, type Guidance } from "@/lib/nav/guidance";
+import { spokenText } from "@/lib/nav/instructions";
 import type { SpeedLimit, SpeedRoute } from "@/lib/speed/zones";
 
 const MUTED_KEY = "speed-alerts-muted";
@@ -16,6 +19,10 @@ export interface SpeedView {
   limit: SpeedLimit | null;
   offRoute: boolean;
   overspeed: boolean;
+  /** Chỉ dẫn tới chỗ rẽ kế tiếp (null: chuyến cũ không có chỉ dẫn, lệch tuyến, hoặc đã qua bước cuối). */
+  guidance: Guidance | null;
+  /** Hướng của đoạn tuyến đang khớp (độ), dùng khi GPS chưa có hướng. */
+  routeBearing: number | null;
 }
 
 const EMPTY: SpeedView = {
@@ -23,6 +30,8 @@ const EMPTY: SpeedView = {
   limit: null,
   offRoute: false,
   overspeed: false,
+  guidance: null,
+  routeBearing: null,
 };
 
 export function useSpeedAlerts(route: SpeedRoute | null) {
@@ -34,6 +43,14 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
     null,
   );
   const alertRef = useRef(initialAlertState());
+  const guide = useMemo(
+    () =>
+      route?.maneuvers?.length
+        ? createGuide(route.geometry, route.maneuvers)
+        : null,
+    [route],
+  );
+  const announcerRef = useRef(createAnnouncer());
   const voiceRef = useRef<Voice | null>(null);
   const mutedRef = useRef(false);
   const [muted, setMuted] = useState(false);
@@ -53,6 +70,7 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
   useEffect(() => {
     estimatorRef.current = null;
     alertRef.current = initialAlertState();
+    announcerRef.current = createAnnouncer();
     setView(EMPTY);
   }, [route]);
 
@@ -85,7 +103,33 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
       const speedKmh = estimator().push(f);
       const reading = tracker
         ? tracker.update(f)
-        : { offRoute: false, limit: null, segIndex: null };
+        : { offRoute: false, limit: null, segIndex: null, t: null };
+      const guidance =
+        guide && reading.segIndex !== null
+          ? guide.at(reading.segIndex, reading.t ?? 0)
+          : null;
+      if (guidance) {
+        const stage = announcerRef.current.update({
+          next: guidance.next,
+          distanceM: guidance.distanceM,
+          speedKmh,
+          offRoute: reading.offRoute,
+        });
+        if (stage && !mutedRef.current) {
+          const stopName =
+            guidance.next.stopSeq !== undefined
+              ? route?.stopNames?.[guidance.next.stopSeq]
+              : undefined;
+          voice().speak(
+            spokenText(
+              guidance.next,
+              stage === "now" ? null : guidance.distanceM,
+              stopName,
+            ),
+            { priority: true },
+          );
+        }
+      }
       const { state, actions } = stepAlert(alertRef.current, {
         tMs: f.tMs,
         speedKmh,
@@ -99,9 +143,14 @@ export function useSpeedAlerts(route: SpeedRoute | null) {
         limit: reading.limit,
         offRoute: reading.offRoute,
         overspeed: state.over,
+        guidance,
+        routeBearing:
+          route && reading.segIndex !== null
+            ? routeBearing(route.geometry, reading.segIndex)
+            : null,
       });
     },
-    [tracker, voice, estimator],
+    [tracker, voice, estimator, guide, route],
   );
 
   const toggleMute = useCallback(() => {

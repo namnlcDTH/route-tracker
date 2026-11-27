@@ -6,17 +6,20 @@ import type { TripStatus } from '@/lib/db/mappers';
 import type { LngLat } from '@/lib/types';
 import { hhmm, kmText } from '@/lib/viewer/format';
 import type { SpeedRoute } from '@/lib/speed/zones';
-import { SpeedPanel } from '@/components/SpeedPanel';
 import { RouteRibbon } from '@/components/RouteRibbon';
+import { NavHud } from '@/components/NavHud';
 import { TripMapLazy } from '@/components/TripMapLazy';
 import type { MapCamera } from '@/components/TripMap';
-import { SpeedAlerts } from './SpeedAlerts';
 import { useDriverTracking } from './useDriverTracking';
 import { Icon } from '@/components/ui/Icon';
+import { useGpsSpeedFixes, useSpeedAlerts } from './useSpeedAlerts';
 
 const CONFIRM_RESET_MS = 5_000;
 const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 const ROUTE_AMBER = '#ffb627';
+const NAV_BLUE = '#3d7bff';
+/** Dưới tốc độ này hướng GPS không đáng tin: xoay bản đồ theo hướng đoạn tuyến. */
+const HEADING_MIN_KMH = 5;
 
 export interface DriverStop {
   seq: number;
@@ -68,7 +71,9 @@ export function DriverConsole({
   const [finishStep, setFinishStep] = useState<FinishStep>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [camera, setCamera] = useState<MapCamera>({ mode: 'overview', nonce: 0 });
+  const [camera, setCamera] = useState<MapCamera>({ mode: initialStatus === 'active' ? 'nav' : 'overview', nonce: 0 });
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [viewH, setViewH] = useState(800);
   const [listOpen, setListOpen] = useState(initialStatus !== 'active');
   const [pad, setPad] = useState({ top: 120, bottom: 280, left: 28, right: 76 });
   const headRef = useRef<HTMLDivElement>(null);
@@ -76,6 +81,19 @@ export function DriverConsole({
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(false);
   const t = useDriverTracking(tripId, status);
+  const otherTab = t.tabLock === 'other-tab';
+  const active = status === 'active';
+  // Chế độ dẫn đường: chuyến đang chạy trên tab không bị tab khác giữ khoá gửi vị trí.
+  const navMode = active && !otherTab;
+  const a = useSpeedAlerts(speedRoute);
+  useGpsSpeedFixes(navMode && t.tabLock === 'held' && speedRoute !== null, a.push);
+
+  useEffect(() => {
+    const onResize = () => setViewH(window.innerHeight);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -112,10 +130,10 @@ export function DriverConsole({
       ro?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, []);
+  }, [navMode]);
 
   const showOverview = () => setCamera((c) => ({ mode: 'overview', nonce: c.nonce + 1 }));
-  const followCar = () => setCamera((c) => ({ mode: 'follow', nonce: c.nonce + 1 }));
+  const followCar = () => setCamera((c) => ({ mode: navMode ? 'nav' : 'follow', nonce: c.nonce + 1 }));
   // Người dùng tự kéo/zoom → thả tự do, không giật bản đồ về nữa.
   const onUserMove = () => setCamera((c) => (c.mode === 'free' ? c : { mode: 'free', nonce: c.nonce }));
 
@@ -127,6 +145,7 @@ export function DriverConsole({
       if (res.ok) {
         setStatus('active');
         setListOpen(false);
+        setCamera((c) => ({ mode: 'nav', nonce: c.nonce + 1 }));
       } else {
         setError((await res.json().catch(() => ({}))).message ?? 'Không bắt đầu được chuyến.');
       }
@@ -144,6 +163,7 @@ export function DriverConsole({
       await t.clearQueue().catch(() => undefined);
       setStatus('finished');
       setListOpen(true);
+      setSheetOpen(false);
       showOverview();
     } else {
       setError((await res.json().catch(() => ({}))).message ?? 'Không kết thúc được chuyến.');
@@ -181,20 +201,31 @@ export function DriverConsole({
 
   const progress = t.server?.progress;
   const nextStop = t.server?.nextStop;
-  const otherTab = t.tabLock === 'other-tab';
-  const active = status === 'active';
   const finished = status === 'finished';
   const nextSeq = active ? (progress?.nextStopSeq ?? null) : finished ? stops.length : null;
   const doneM = finished ? totalDistanceM : (progress?.distanceDoneM ?? 0);
-  const speedKmh = t.gpsSpeedKmh ?? progress?.speedKmh ?? null;
+  const speedKmh = a.speedKmh ?? t.gpsSpeedKmh ?? progress?.speedKmh ?? null;
 
   const gps = t.gpsPos;
+  // Hướng xe: GPS khi đang chạy đủ nhanh, còn lại theo hướng đoạn tuyến đang khớp.
+  const gpsHeading = gps?.heading ?? null;
+  const bearing =
+    gpsHeading !== null && (speedKmh ?? 0) >= HEADING_MIN_KMH ? gpsHeading : (a.routeBearing ?? gpsHeading);
   const car = useMemo(() => {
-    if (gps) return gps;
+    if (gps) return { lat: gps.lat, lng: gps.lng, heading: bearing };
     if (progress && progress.lat !== null && progress.lng !== null)
-      return { lat: progress.lat, lng: progress.lng, heading: progress.heading };
+      return { lat: progress.lat, lng: progress.lng, heading: progress.heading ?? bearing };
     return null;
-  }, [gps, progress]);
+  }, [gps, progress, bearing]);
+  // Dẫn đường: xe nằm khoảng 2/3 màn hình để nhìn được phía trước.
+  const navPad = useMemo(() => ({ top: Math.round(viewH * 0.42), bottom: 110, left: 20, right: 20 }), [viewH]);
+  const remainingM = Math.max(0, totalDistanceM - doneM);
+  const etaAt = progress?.etaFinalAt ?? null;
+  const remainingS = etaAt ? Math.max(0, (Date.parse(etaAt) - Date.now()) / 1000) : null;
+  const sendText =
+    t.pending === 0
+      ? `Đã gửi${t.lastSentAt ? ` lúc ${new Date(t.lastSentAt).toLocaleTimeString('vi-VN')}` : ''}`
+      : `Đang chờ gửi ${t.pending} điểm`;
   const totalDwellMin = stops.reduce((n, s) => n + s.dwellMin, 0);
   const mapStops = useMemo(() => stops.map(({ seq, name, lat, lng }) => ({ seq, name, lat, lng })), [stops]);
 
@@ -207,22 +238,63 @@ export function DriverConsole({
   const statusChip = status === 'planned' ? 'Chưa khởi hành' : active ? 'Đang chạy' : 'Đã kết thúc';
 
   return (
-    <main className="drv" style={{ '--drv-sheet-h': `${pad.bottom}px` } as CSSProperties}>
+    <main
+      className={`drv ${navMode ? 'is-nav' : ''}`}
+      style={{ '--drv-sheet-h': `${navMode ? 0 : pad.bottom}px` } as CSSProperties}
+    >
       <TripMapLazy
         geometry={geometry}
         stops={mapStops}
         car={active ? car : null}
         styleUrl={DARK_STYLE}
-        routeColor={ROUTE_AMBER}
+        routeColor={navMode ? NAV_BLUE : ROUTE_AMBER}
         nextStopSeq={nextSeq}
         camera={camera}
-        padding={pad}
+        padding={navMode && camera.mode === 'nav' ? navPad : pad}
         onUserMove={onUserMove}
         navControl={false}
+        navBearing={bearing}
+        navSpeedKmh={speedKmh}
+        buildings3d
+        routeWidth={navMode ? 10 : 5}
         className="drv-map"
       />
 
-      <div ref={headRef} className="drv-head">
+      {navMode && (
+        <NavHud
+          backHref={`/trips/${tripId}`}
+          guidance={a.guidance}
+          stopNames={speedRoute?.stopNames}
+          fallbackStop={nextStop ? { seq: nextStop.seq, name: nextStop.name, remainingM: nextStop.remainingM } : null}
+          bannerMessage={
+            t.server?.atFinalStop
+              ? 'Bạn đã đến nơi — mở chi tiết để kết thúc chuyến'
+              : t.server && !nextStop
+                ? 'Đã qua điểm cuối — mở chi tiết để kết thúc chuyến'
+                : null
+          }
+          offRoute={a.offRoute || Boolean(progress?.offRoute && !a.guidance)}
+          speedKmh={speedKmh}
+          limit={a.limit}
+          overspeed={a.overspeed}
+          etaAt={etaAt}
+          remainingS={remainingS}
+          remainingM={remainingM}
+          muted={a.muted}
+          audioReady={a.audioReady}
+          onToggleMute={a.toggleMute}
+          onEnableAudio={a.unlock}
+          following={camera.mode === 'nav'}
+          onFollow={followCar}
+          onOverview={showOverview}
+          sheetOpen={sheetOpen}
+          onToggleSheet={() => setSheetOpen((o) => !o)}
+          sendOk={t.pending === 0}
+          sendText={sendText}
+        />
+      )}
+
+      <div ref={headRef} className="drv-head" hidden={navMode}>
         <div className="drv-titlebar">
           <Link href={`/trips/${tripId}`} className="drv-back" aria-label="Về trang chuyến">
             <Icon name="arrow-left" size={20} />
@@ -257,7 +329,13 @@ export function DriverConsole({
         {active && progress?.offRoute && <p className="drv-offroute">Đang lệch khỏi lộ trình</p>}
       </div>
 
-      <div className="drv-camera" role="group" aria-label="Khung nhìn bản đồ" style={{ bottom: pad.bottom }}>
+      <div
+        className="drv-camera"
+        role="group"
+        aria-label="Khung nhìn bản đồ"
+        style={{ bottom: pad.bottom }}
+        hidden={navMode}
+      >
         <button type="button" onClick={showOverview} aria-pressed={camera.mode === 'overview'} className="drv-cam-btn">
           <svg viewBox="0 0 24 24" aria-hidden>
             <path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
@@ -282,7 +360,12 @@ export function DriverConsole({
         )}
       </div>
 
-      <section ref={sheetRef} className="drv-sheet">
+      <section
+        ref={sheetRef}
+        id="drv-sheet"
+        className={`drv-sheet ${navMode ? 'is-nav' : ''}`}
+        hidden={navMode && !sheetOpen}
+      >
         {otherTab && <p className="drv-alert is-warn">Trang tài xế của chuyến này đang mở ở tab khác.</p>}
         {t.sessionExpired && (
           <p className="drv-alert is-bad">
@@ -293,24 +376,6 @@ export function DriverConsole({
           </p>
         )}
         {t.storageError && <p className="drv-alert is-bad">Không lưu được vị trí trên máy.</p>}
-
-        {active &&
-          !otherTab &&
-          (speedRoute ? (
-            <SpeedAlerts route={speedRoute} active={t.tabLock === 'held'} fallbackSpeedKmh={speedKmh} variant="hud" />
-          ) : (
-            <SpeedPanel
-              speedKmh={speedKmh}
-              limit={null}
-              offRoute={false}
-              overspeed={false}
-              muted
-              onToggleMute={() => undefined}
-              audioReady
-              onEnableAudio={() => undefined}
-              variant="hud"
-            />
-          ))}
 
         <div className="drv-stats">
           {active ? (
@@ -325,7 +390,7 @@ export function DriverConsole({
               <div>
                 <p className="drv-kicker">Còn lại</p>
                 <p className="drv-stat">
-                  {(Math.max(0, totalDistanceM - doneM) / 1000).toFixed(1)}
+                  {(remainingM / 1000).toFixed(1)}
                   <small> km</small>
                 </p>
               </div>
@@ -393,12 +458,6 @@ export function DriverConsole({
 
         {active && !otherTab && (
           <>
-            <p data-testid="send-status" className="drv-send">
-              <span className={`drv-dot ${t.pending === 0 ? 'is-ok' : 'is-wait'}`} aria-hidden />
-              {t.pending === 0
-                ? `Đã gửi${t.lastSentAt ? ` lúc ${new Date(t.lastSentAt).toLocaleTimeString('vi-VN')}` : ''}`
-                : `Đang chờ gửi ${t.pending} điểm`}
-            </p>
             {t.serverIgnoring && (
               <p className="drv-alert is-warn">Máy chủ đang bỏ qua vị trí — kiểm tra giờ trên điện thoại.</p>
             )}
