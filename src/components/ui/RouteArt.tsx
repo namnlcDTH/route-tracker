@@ -15,15 +15,6 @@ export function RouteArt({ className = '' }: { className?: string }) {
           <stop offset="1" stopColor="#ffb627" />
         </linearGradient>
       </defs>
-      {/* lưới toạ độ mờ như bản đồ giấy */}
-      <g stroke="rgba(255,255,255,.05)">
-        {Array.from({ length: 9 }, (_, i) => (
-          <line key={`v${i}`} x1={i * 65} y1="0" x2={i * 65} y2="360" />
-        ))}
-        {Array.from({ length: 6 }, (_, i) => (
-          <line key={`h${i}`} x1="0" y1={i * 72} x2="520" y2={i * 72} />
-        ))}
-      </g>
       <path d={d} fill="none" stroke="#1d232c" strokeWidth="22" strokeLinecap="round" />
       <path className="route-art-line" d={d} fill="none" stroke="url(#ra-fade)" strokeWidth="5" strokeLinecap="round" pathLength={1} />
       {posts.map(([x, y], i) => {
@@ -36,7 +27,7 @@ export function RouteArt({ className = '' }: { className?: string }) {
               y={y + 6}
               textAnchor="middle"
               fontFamily="var(--font-drive-display)"
-              fontWeight="700"
+              fontWeight="600"
               fontSize="17"
               fill={last ? '#1a1203' : '#ece8df'}
             >

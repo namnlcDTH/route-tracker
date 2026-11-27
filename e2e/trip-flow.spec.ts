@@ -26,7 +26,7 @@ test('tạo chuyến, chạy, người thân theo dõi, kết thúc', async ({ b
 
   // Nhập 3 điểm thủ công
   await page.goto('/trips/new');
-  await page.getByRole('button', { name: 'Nhập điểm thủ công' }).click();
+  await page.getByRole('button', { name: 'Tìm theo tên địa điểm' }).click();
   await page.getByRole('button', { name: 'Thêm điểm' }).click();
   await expect(page.getByTestId('stop-row')).toHaveCount(3);
   for (const [i, s] of [A, B, C].entries()) {
@@ -76,6 +76,38 @@ test('tạo chuyến, chạy, người thân theo dõi, kết thúc', async ({ b
 
   await viewerCtx.close();
   await driverCtx.close();
+});
+
+test('tìm điểm đi, điểm đến theo tên, chèn điểm dừng, đổi thứ tự rồi tạo chuyến', async ({ page }) => {
+  await login(page);
+  await page.goto('/trips/new');
+  await page.getByRole('button', { name: 'Tìm theo tên địa điểm' }).click();
+
+  const pick = async (n: number, query: string, option: string) => {
+    await page.getByRole('combobox', { name: `Tên điểm ${n}`, exact: true }).fill(query);
+    await page.getByRole('option', { name: new RegExp(option) }).click();
+  };
+  await pick(1, 'ben xe', 'Bến xe Giả A');
+  await pick(2, 'cong vien', 'Công viên Giả C');
+  await expect(page.getByLabel('Tiêu đề')).toHaveValue('Bến xe Giả A → Công viên Giả C');
+
+  // Điểm dừng mới được chèn trước điểm đến
+  await page.getByRole('button', { name: 'Thêm điểm dừng' }).click();
+  await expect(page.getByTestId('stop-row')).toHaveCount(3);
+  await expect(page.getByRole('combobox', { name: 'Tên điểm 3', exact: true })).toHaveValue('Công viên Giả C');
+  await pick(2, 'chợ', 'Chợ Giả B');
+  await expect(page.getByLabel('Vĩ độ 2', { exact: true })).toHaveValue('10.000000');
+  await expect(page.getByLabel('Kinh độ 2', { exact: true })).toHaveValue('106.010000');
+
+  // Đổi thứ tự rồi đổi lại
+  await page.getByRole('button', { name: 'Đưa điểm 2 xuống' }).click();
+  await expect(page.getByRole('combobox', { name: 'Tên điểm 3', exact: true })).toHaveValue('Chợ Giả B');
+  await page.getByRole('button', { name: 'Đưa điểm 3 lên' }).click();
+  await expect(page.getByRole('combobox', { name: 'Tên điểm 2', exact: true })).toHaveValue('Chợ Giả B');
+
+  await page.getByRole('button', { name: 'Tạo chuyến' }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(page.getByText('Chợ Giả B').first()).toBeVisible();
 });
 
 test('token sai → 404', async ({ page }) => {

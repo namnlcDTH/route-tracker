@@ -11,14 +11,14 @@ import { publicEnv } from '@/lib/env';
 import { DATE_FMT } from '@/lib/labels';
 import { stopRouteIndices } from '@/lib/routing/stop-index';
 import { getRouteContext, getViewerGeometry } from '@/lib/trips/route-cache';
-import { durationText, hhmm, kmText } from '@/lib/viewer/format';
+import { durationText, hhmm, kmNum, kmText } from '@/lib/viewer/format';
 import { ShareControls } from './ShareControls';
 import { Icon } from '@/components/ui/Icon';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Chi tiết chuyến' };
 
-const km = (m: number) => (m / 1000).toFixed(1);
+const km = (m: number) => kmNum(m);
 
 export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -63,7 +63,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             <StatusPill status={trip.status} />
             <span className="kicker">Tạo ngày {DATE_FMT.format(new Date(trip.created_at))}</span>
           </div>
-          <h1 className="display text-[clamp(40px,7vw,80px)]">{trip.title}</h1>
+          <h1 className="display text-[clamp(36px,5vw,56px)]">{trip.title}</h1>
           <div className="stats is-4">
             <div>
               <span className="kicker">Quãng đường</span>
@@ -163,7 +163,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                         <p className="milestone-name">{s.name}</p>
                         {s.planned_dwell_min > 0 && <p className="milestone-meta">Nghỉ {s.planned_dwell_min} phút</p>}
                       </div>
-                      <span className="milestone-side num">{done && !finished ? 'Đã qua · ' : ''}km {km(s.atM)}</span>
+                      <span className="milestone-side num">{done && !finished ? 'Đã qua · ' : ''}{km(s.atM)} km</span>
                     </li>
                   );
                 })}

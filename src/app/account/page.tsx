@@ -66,7 +66,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <main className="grid gap-8">
         <header className="rise grid gap-3 pt-3">
           <p className="kicker">Tài khoản</p>
-          <h1 className="display text-[clamp(44px,8vw,88px)]">Phiên đăng nhập</h1>
+          <h1 className="display text-[clamp(40px,6vw,64px)]">Phiên đăng nhập</h1>
         </header>
 
         {msg && (
@@ -126,7 +126,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                     <div className="device-body">
                       <p className="device-name">
                         {device.label}
-                        {isCurrent && <span className="pill is-active ml-2">Thiết bị này</span>}
+                        {isCurrent && <span className="pill ml-2">Thiết bị này</span>}
                       </p>
                       <p className="device-meta">
                         {s.ip ?? 'IP không rõ'} · Đăng nhập {WHEN.format(new Date(s.createdAt))}
@@ -138,7 +138,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                         <input type="hidden" name="session_id" value={s.id} />
                         <ConfirmSubmit
                           confirmText={`Đăng xuất ${device.label}?`}
-                          className="btn-ghost btn-sm"
+                          className="btn-secondary btn-sm"
                           pendingText="Đang đăng xuất…"
                         >
                           <Icon name="log-out" size={16} /> Đăng xuất

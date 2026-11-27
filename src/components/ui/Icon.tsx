@@ -15,6 +15,9 @@ const PATHS = {
   phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2',
   monitor: 'M3 4h18v12H3zM8 20h8M12 16v4',
   tablet: 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2',
+  'chevron-up': 'm18 15-6-6-6 6',
+  'chevron-down': 'm6 9 6 6 6-6',
+  locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

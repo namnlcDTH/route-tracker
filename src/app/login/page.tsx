@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { RouteArt } from '@/components/ui/RouteArt';
 import { TopBar } from '@/components/ui/TopBar';
+import { ViewerPreview } from '@/components/ui/ViewerPreview';
 import { getOwner } from '@/lib/auth/get-owner';
 import { GoogleButton } from './GoogleButton';
 
@@ -24,21 +24,17 @@ export default async function LoginPage({
       <TopBar />
       <main className="auth">
         <section className="auth-hero rise">
-          <p className="kicker">Sổ hành trình · Dành cho chủ chuyến</p>
-          <h1 className="display auth-title">
-            Mỗi chuyến đi
-            <br />
-            là một <em>dải đường.</em>
-          </h1>
+          <p className="kicker">Sổ hành trình cho chủ chuyến</p>
+          <h1 className="display auth-title">Lái theo lộ trình, người thân thấy xe tới đâu</h1>
           <p className="auth-lede">
-            Dán lịch trình từ Google Maps, lái theo bản đồ toàn tuyến, và để người thân thấy bạn đang ở cột mốc nào.
+            Dán lịch trình từ Google Maps hoặc tìm điểm theo tên, lái theo chỉ đường từng chỗ rẽ, rồi gửi một link để
+            người thân xem giờ đến và cột mốc kế tiếp.
           </p>
-          <RouteArt />
         </section>
 
-        <section className="card auth-card rise rise-2" aria-labelledby="login-title">
+        <section className="card auth-card rise" aria-labelledby="login-title">
           <p className="kicker">Bằng tài khoản Gmail</p>
-          <h2 id="login-title" className="display mt-2 mb-5 text-4xl">
+          <h2 id="login-title" className="display mt-2 mb-5 text-3xl">
             Đăng nhập
           </h2>
           {error && (
@@ -54,6 +50,10 @@ export default async function LoginPage({
           <GoogleButton />
           <p className="muted mt-4 text-sm">Chỉ Gmail của chủ chuyến mới đăng nhập được. Người thân xem chuyến đi qua link chia sẻ, không cần đăng nhập.</p>
         </section>
+
+        <div className="auth-visual">
+          <ViewerPreview />
+        </div>
       </main>
     </div>
   );
