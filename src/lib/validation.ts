@@ -29,4 +29,10 @@ export const positionInput = z.object({
   recordedAt: z.string().datetime({ offset: true }),
 });
 
+export const placesQuery = z.object({
+  q: z.string().trim().min(2).max(120),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+});
+
 export const positionsBody = z.object({ positions: z.array(positionInput).min(1).max(50) });
