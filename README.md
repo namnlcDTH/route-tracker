@@ -1,6 +1,6 @@
 # Route Tracker
 
-Ứng dụng theo dõi chuyến đi theo thời gian thực. Chủ xe (owner) tạo chuyến từ link Google Maps, tài xế mở trang lái trên điện thoại để gửi vị trí GPS, người thân mở link chia sẻ (không cần đăng nhập) để xem xe trên bản đồ, tiến độ, ETA từng điểm dừng và tóm tắt khi chuyến kết thúc.
+Ứng dụng theo dõi chuyến đi theo thời gian thực. Ai cũng đăng nhập bằng Google để tạo chuyến từ link Google Maps, tài xế mở trang lái trên điện thoại để gửi vị trí GPS, người thân mở link chia sẻ (không cần đăng nhập) để xem xe trên bản đồ, tiến độ, ETA từng điểm dừng và tóm tắt khi chuyến kết thúc.
 
 - Thiết kế: [docs/superpowers/specs/2026-11-25-route-tracker-design.md](docs/superpowers/specs/2026-11-25-route-tracker-design.md)
 - Kế hoạch triển khai: [docs/superpowers/plans/2026-11-25-route-tracker-phase1.md](docs/superpowers/plans/2026-11-25-route-tracker-phase1.md)
@@ -21,9 +21,8 @@ npx supabase status -o env          # lấy URL và các key
 ```
 
 - Supabase CLI 3.4 tự nhận biết khi được chạy bởi một coding agent và khi đó chỉ khởi động container database. `--agent no` tắt cơ chế nhận biết này để mọi service (Auth, Realtime, Studio, Mailpit…) đều được khởi động.
-- Sao chép `.env.example` thành `.env.local`, điền `NEXT_PUBLIC_SUPABASE_ANON_KEY` (ANON_KEY), `SUPABASE_SERVICE_ROLE_KEY` (SERVICE_ROLE_KEY) từ lệnh `status`, `MAPBOX_ACCESS_TOKEN` (hoặc đặt `ROUTING_PROVIDER` để dùng nhà cung cấp giả khi dev), và `OWNER_EMAILS` là email chủ xe.
-- Tạo tài khoản owner: `npx tsx scripts/create-owner.ts <email>`
-- Chạy app: `npm run dev` rồi mở http://localhost:3000 và đăng nhập bằng Google. Ở local cần bật provider Google trước (docs/deploy.md mục 2.4, phần "Chạy local"); owner phải là Gmail thật có trong `OWNER_EMAILS`.
+- Sao chép `.env.example` thành `.env.local`, điền `NEXT_PUBLIC_SUPABASE_ANON_KEY` (ANON_KEY), `SUPABASE_SERVICE_ROLE_KEY` (SERVICE_ROLE_KEY) từ lệnh `status`, `MAPBOX_ACCESS_TOKEN` (hoặc đặt `ROUTING_PROVIDER` để dùng nhà cung cấp giả khi dev).
+- Chạy app: `npm run dev` rồi mở http://localhost:3000 và đăng nhập bằng Google. Ở local cần bật provider Google trước (docs/deploy.md mục 2.4, phần "Chạy local"); đăng nhập bằng Gmail bất kỳ.
 
 ## Kiểm thử
 
@@ -34,7 +33,7 @@ npx supabase status -o env          # lấy URL và các key
 ## Triển khai production
 
 Hướng dẫn từng bước (Supabase, Google OAuth, Vercel, Mapbox, Web Push, rollback, xử lý sự cố) nằm ở [docs/deploy.md](docs/deploy.md).
-Tóm tắt: tạo project Supabase (Singapore) rồi `npx supabase db push`, cấu hình Auth (tắt đăng ký, bật Google) và tạo owner bằng `scripts/create-owner.ts`.
+Tóm tắt: tạo project Supabase (Singapore) rồi `npx supabase db push`, cấu hình Auth (mở đăng ký, bật Google, publish OAuth consent screen).
 Sau đó import repo vào Vercel (production từ `master`), đặt biến môi trường theo `.env.example` và kiểm tra bằng checklist trong tài liệu.
 
 ## Checklist thử trên thiết bị thật

@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isOwnerEmail } from './owner';
+import { canUseApp } from './access';
 
 export interface Owner {
   id: string;
@@ -17,13 +17,13 @@ function str(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim() : null;
 }
 
-/** Chủ chuyến đang đăng nhập; null nếu chưa đăng nhập hoặc không thuộc OWNER_EMAILS. Gọi nhiều lần trong một request chỉ hỏi Supabase một lần. */
+/** Người đang đăng nhập (chủ các chuyến của chính họ); null nếu chưa đăng nhập hoặc bị chặn (BLOCKED_EMAILS). Gọi nhiều lần trong một request chỉ hỏi Supabase một lần. */
 export const getOwner = cache(async (): Promise<Owner | null> => {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user?.email || !isOwnerEmail(user.email)) return null;
+  if (!user?.email || !canUseApp(user)) return null;
   const meta = user.user_metadata ?? {};
   return {
     id: user.id,

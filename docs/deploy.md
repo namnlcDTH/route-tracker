@@ -82,15 +82,15 @@ Giai đoạn 1 có **4 migration**: `20261125000000_init`, `20261126000000_posit
 | --- | --- |
 | URL Configuration → Site URL | `https://<domain-production>` (không có dấu `/` cuối) |
 | URL Configuration → Redirect URLs | `https://<domain-production>/auth/callback` |
-| Sign In / Providers → "Allow new users to sign up" | **TẮT** (chỉ owner tạo bằng script; tương ứng `enable_signup: false`) |
+| Sign In / Providers → "Allow new users to sign up" | **BẬT**: mọi tài khoản Google đăng nhập được, lần đầu tự tạo tài khoản (tương ứng `enable_signup: true`) |
 | Sign In / Providers → **Google** | **BẬT** (các bước bên dưới) |
 | Sign In / Providers → **Email** | **Nên TẮT**: app không dùng nữa; tắt để không ai yêu cầu được link/mã đăng nhập qua email. Tắt không ảnh hưởng việc tạo owner bằng script |
 | Anonymous sign-ins | Tắt |
 
-Đăng nhập Google **không mở đăng ký tự do**. Supabase tự gắn tài khoản Google vào user owner có **cùng địa chỉ Gmail**, nên user owner (mục 2.6) phải được tạo bằng chính Gmail đó, và Gmail đó phải có trong `OWNER_EMAILS`. Gmail không có tài khoản sẽ bị Supabase từ chối ("Signups not allowed"). Gmail có tài khoản nhưng không thuộc `OWNER_EMAILS` sẽ bị đăng xuất ngay. Cả hai trường hợp đều về `/login?error=not-owner`.
+**Ai đăng nhập được:** mọi tài khoản Google (email đã xác minh). Lần đầu đăng nhập, Supabase tự tạo tài khoản; mỗi người chỉ thấy và quản lý chuyến của chính mình (lọc theo `owner_id`). Muốn chặn một người, thêm email của họ vào `BLOCKED_EMAILS` trên Vercel rồi Redeploy: họ bị đăng xuất ở lần tải trang kế tiếp và không đăng nhập lại được (`/login?error=blocked`). Mỗi người tạo tối đa `TRIP_CREATE_DAILY_LIMIT` chuyến mỗi 24 giờ (mặc định 20), vì mỗi chuyến gọi Mapbox Directions một lần.
 
 1. **Google Cloud Console** → APIs & Services:
-   - **OAuth consent screen:** User type External, điền tên ứng dụng và email hỗ trợ. Chỉ cần scope `openid`, `email`, `profile`. Khi còn ở chế độ *Testing*, thêm Gmail owner vào **Test users**.
+   - **OAuth consent screen:** User type External, điền tên ứng dụng và email hỗ trợ. Chỉ cần scope `openid`, `email`, `profile`. Ở chế độ *Testing* Google **chỉ cho các Gmail trong Test users đăng nhập**. Để ai cũng đăng nhập được, bấm **Publish app** (chuyển sang *In production*). Chỉ dùng scope cơ bản nên thường không phải chờ Google xét duyệt; nếu Google yêu cầu xác minh, điền trang chủ và chính sách quyền riêng tư của app.
    - **Credentials → Create credentials → OAuth client ID**, loại **Web application**:
      - Authorized JavaScript origins: `https://<domain-production>`
      - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback` (lấy chính xác từ Supabase → Authentication → Sign In / Providers → Google → *Callback URL*)
@@ -99,28 +99,17 @@ Giai đoạn 1 có **4 migration**: `20261125000000_init`, `20261126000000_posit
 
 **Phiên đăng nhập:** góc phải mọi trang có ảnh/tên người đăng nhập; menu → **Tài khoản & phiên đăng nhập** (`/account`) liệt kê các thiết bị đang đăng nhập (trình duyệt, IP, lần hoạt động cuối) và cho đăng xuất từng thiết bị, các thiết bị khác, hoặc tất cả. Trang này cần migration `20261127000000_owner_sessions` (mục 2.3). Access token sống mặc định 1 giờ và được middleware tự làm mới bằng refresh token; thiết bị bị đăng xuất sẽ bị từ chối ở lần tải trang kế tiếp. Muốn giới hạn thời gian sống tối đa của một phiên, dùng Authentication → Sessions (time-box / inactivity timeout, gói Pro).
 
-**Chạy local:** tạo OAuth client (hoặc thêm vào client cũ) với redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Ghi `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=…` và `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=…` vào `supabase/.env` (đã được gitignore), đổi `auth.external.google.enabled` thành `true` trong `supabase/config.jsonc`, rồi `supabase stop && supabase start`. Owner local phải là Gmail thật có trong `OWNER_EMAILS`. Provider Email ở local vẫn bật: E2E dùng nó để tạo phiên test bằng service role, không qua giao diện.
+**Chạy local:** tạo OAuth client (hoặc thêm vào client cũ) với redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Ghi `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=…` và `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=…` vào `supabase/.env` (đã được gitignore), đổi `auth.external.google.enabled` thành `true` trong `supabase/config.jsonc`, rồi `supabase stop && supabase start`. Đăng nhập bằng Gmail bất kỳ. Provider Email ở local vẫn bật: E2E dùng nó để tạo phiên test bằng service role, không qua giao diện.
 
 ### 2.5 Realtime
 
 Người xem link chia sẻ không đăng nhập và nhận broadcast trên kênh **public** (`private: false`). Trong mục Realtime → Settings, **không bật chế độ chỉ cho phép private channel / không tắt "Allow public access"**. Tên kênh `trip:<share_token>` không đoán được vì token 128-bit.
 
-### 2.6 Tạo tài khoản owner
+### 2.6 Tài khoản người dùng
 
-Script dùng `createUser` với `email_confirm: true`, từ chối email không có trong `OWNER_EMAILS` (trừ khi thêm `--force`). Đặt biến production trong phiên PowerShell hiện tại (không ghi vào file):
+Không cần tạo tài khoản trước: ai đăng nhập Google lần đầu sẽ được tạo tài khoản tự động. Quản lý ở Authentication → Users (xem danh sách, xoá tài khoản). Xoá một user sẽ xoá luôn các chuyến của họ (`on delete cascade`).
 
-```powershell
-$env:NEXT_PUBLIC_SUPABASE_URL = "https://<ref>.supabase.co"
-$env:SUPABASE_SERVICE_ROLE_KEY = "<service_role legacy key>"
-$env:OWNER_EMAILS = "chu-xe@congty.vn"
-npx tsx scripts/create-owner.ts chu-xe@congty.vn
-# Lặp lại cho từng owner (thêm vào OWNER_EMAILS, ngăn cách bằng dấu phẩy)
-Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY, Env:NEXT_PUBLIC_SUPABASE_URL, Env:OWNER_EMAILS
-```
-
-Lưu ý: script nạp thêm `.env.local` nếu có (`loadEnvConfig`); biến đã đặt trong shell được ưu tiên. Tránh để `.env.local` trỏ nhầm sang project khác khi chạy.
-
-- [ ] Owner đã được tạo (Authentication → Users thấy email)
+- [ ] Đăng nhập thử bằng một Gmail chưa từng dùng → vào được trang chủ, danh sách chuyến trống
 
 ### 2.7 Sao lưu
 
@@ -188,7 +177,8 @@ npx web-push generate-vapid-keys
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | legacy `anon` key |
 | `SUPABASE_SERVICE_ROLE_KEY` | legacy `service_role` key — chỉ server, đánh dấu Sensitive |
 | `MAPBOX_ACCESS_TOKEN` | token server-only ở mục 3 |
-| `OWNER_EMAILS` | email owner, ngăn cách bằng dấu phẩy |
+| `BLOCKED_EMAILS` | (tuỳ chọn) email bị chặn, ngăn cách bằng dấu phẩy |
+| `TRIP_CREATE_DAILY_LIMIT` | (tuỳ chọn) số chuyến mỗi người được tạo trong 24 giờ; trống = 20, `0` = không giới hạn |
 | `NEXT_PUBLIC_APP_URL` | `https://<domain-production>` — dùng tạo link chia sẻ; thiếu thì khởi động có `console.error` và link trỏ về `http://localhost:3000` |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | chỉ khi có GĐ3 (mục 4) |
 | `ROUTING_PROVIDER` | **KHÔNG đặt** ở production (đặt giá trị giả sẽ dùng nhà cung cấp routing giả) |
@@ -225,7 +215,7 @@ Script (đang được xây dựng ở nhánh khác, kiểm tra lại khi có) k
 
 ### 6.2 Smoke test thủ công
 
-- [ ] Vào `https://<domain>/login`, nhập email owner, nhận email, bấm link → trang "Xác nhận đăng nhập" → bấm "Đăng nhập" → vào trang chủ
+- [ ] Vào `https://<domain>/login`, bấm "Đăng nhập bằng Google", chọn tài khoản → về trang chủ, góc phải hiện đúng ảnh/tên
 - [ ] Tạo chuyến từ một link Google Maps (nhiều điểm), kiểm tra route và ETA hiện ra
 - [ ] Bắt đầu chuyến, mở trang lái trên điện thoại, cấp quyền vị trí, thấy số điểm gửi lên
 - [ ] Sao chép link chia sẻ, mở trên điện thoại khác (không đăng nhập): xe di chuyển, ETA cập nhật
@@ -242,7 +232,7 @@ Làm trên iPhone (Safari) và Android (Chrome), dùng bản deploy HTTPS:
 - [ ] Mở link chia sẻ trên máy khác: xe di chuyển, ETA cập nhật, kết thúc chuyến hiện tóm tắt.
 - [ ] Tạo lại link chia sẻ: link cũ báo không còn hiệu lực.
 - [ ] (GĐ2) Cảnh báo tốc độ: trên iOS âm thanh/giọng nói phải được mở khóa bằng một cú chạm của người dùng (nút bắt đầu); thử bấm rồi kiểm tra có tiếng khi quá tốc độ. Không có giọng tiếng Việt thì app phát tiếng bíp.
-- [ ] (GĐ2) Thử không cần lái xe: mở `https://<domain>/trips/<id>/drive?sim=1` (cần đăng nhập owner). Chế độ mô phỏng không gửi vị trí, không đổi trạng thái chuyến; kéo thanh tốc độ, tua x5/x20, nhảy tới km để thử cảnh báo.
+- [ ] (GĐ2) Thử không cần lái xe: mở `https://<domain>/trips/<id>/drive?sim=1` (cần đăng nhập). Chế độ mô phỏng không gửi vị trí, không đổi trạng thái chuyến; kéo thanh tốc độ, tua x5/x20, nhảy tới km để thử cảnh báo.
 - [ ] (GĐ3) Bật thông báo trên trang người xem (iPhone: sau khi Thêm vào MH chính), chạy một chuyến thử và nhận được thông báo xuất phát/đến điểm.
 
 ## 8. Vận hành
@@ -280,7 +270,10 @@ Khi chuyến kết thúc, toàn bộ `positions` của chuyến bị xóa; `trip
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 | --- | --- | --- |
-| Bấm "Đăng nhập bằng Google" rồi về `/login?error=not-owner` | Gmail đã chọn chưa có user trên Supabase (đăng ký tự do đang tắt) hoặc không có trong `OWNER_EMAILS` | Tạo user owner bằng đúng Gmail đó (mục 2.6) và thêm vào `OWNER_EMAILS` |
+| Google báo "Access blocked" / ứng dụng chưa được xác minh, Gmail khác không đăng nhập được | OAuth consent screen còn ở chế độ *Testing* (chỉ Test users đăng nhập được) | Google Cloud → OAuth consent screen → **Publish app** |
+| Về `/login?error=signup-closed` | "Allow new users to sign up" trên Supabase đang tắt | Bật lại (mục 2.4) |
+| Về `/login?error=blocked` | Email nằm trong `BLOCKED_EMAILS` | Xoá khỏi `BLOCKED_EMAILS` rồi Redeploy |
+| Tạo chuyến báo "đã tạo N chuyến trong 24 giờ qua" | Chạm `TRIP_CREATE_DAILY_LIMIT` | Chờ, hoặc tăng giới hạn trên Vercel rồi Redeploy |
 | Trang Tài khoản lỗi `list_user_sessions` | Chưa áp migration `20261127000000_owner_sessions` | `npx supabase db push` (mục 2.3) |
 | Google báo `redirect_uri_mismatch` | Authorized redirect URI trên Google Cloud khác Callback URL của Supabase | Dán đúng `https://<project-ref>.supabase.co/auth/v1/callback` |
 | Về `/login?error=google` ngay sau khi chọn tài khoản | Chưa thêm `https://<domain>/auth/callback` vào Redirect URLs của Supabase, hoặc mở link callback ở trình duyệt khác với nơi bấm nút | Kiểm tra mục 2.4; bấm lại nút trên cùng trình duyệt |
